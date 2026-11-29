@@ -19,7 +19,8 @@ GAUSSIAN: Source = "gaussian"
 class SilhouetteRecord:
     """1 つのデータ・層・k についての結果。
 
-    `repeat` は乱数データを作り直した回の番号で、文書では None。
+    `repeat` は乱数データを作り直した回の番号で、文書では None。`components` は射影した
+    主成分の数で、射影せず全次元を使ったときは None。
     """
 
     collection: str
@@ -35,6 +36,7 @@ class SilhouetteRecord:
     seed: int
     iterations: int
     restarts: int
+    components: int | None = None
 
 
 def layer_file(directory: Path, layer: int) -> Path:
@@ -52,7 +54,10 @@ def write_layer(directory: Path, layer: int, records: list[SilhouetteRecord]) ->
 
 
 def read_records(directory: Path) -> list[SilhouetteRecord]:
-    """層の番号順に、すべての層の記録を読む。"""
+    """層の番号順に、すべての層の記録を読む。
+
+    主成分に射影する前の記録には `components` がない。どれも全次元で求めている。
+    """
     paths = sorted(directory.glob("layer_*.jsonl"))
     if not paths:
         raise FileNotFoundError(
