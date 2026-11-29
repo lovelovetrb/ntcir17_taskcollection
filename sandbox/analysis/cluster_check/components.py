@@ -23,6 +23,12 @@ class PrincipalAxes:
 
     def project(self, values: Tensor, count: int) -> Tensor:
         """上位 `count` 個の主成分の座標を float32 で返す。平均を引いてから射影する。"""
+        available = self.axes.shape[1]
+        if not 1 <= count <= available:
+            raise ValueError(
+                f"主成分の数 {count} は指定できません。"
+                f"1 から {available} (元の次元数) の範囲で指定してください。"
+            )
         axes = self.axes[:, :count].to(values.device)
         mean = self.mean.to(values.device)
         projected = torch.empty(values.shape[0], count, dtype=torch.float32, device=values.device)
