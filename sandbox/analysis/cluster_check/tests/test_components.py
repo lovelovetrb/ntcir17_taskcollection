@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import torch
 from sklearn.decomposition import PCA
 
@@ -40,3 +41,11 @@ def test_projecting_onto_every_axis_keeps_the_distances() -> None:
         rtol=1e-5,
         atol=1e-5,
     )
+
+
+@pytest.mark.parametrize("count", [0, 6])
+def test_refuses_a_count_outside_one_to_the_number_of_dimensions(count: int) -> None:
+    values = correlated_points(2)
+
+    with pytest.raises(ValueError, match="主成分の数"):
+        fit_principal_axes(values).project(values, count)
