@@ -1,7 +1,8 @@
 """定性分析で読む、近い文書の組を書き出す (ADR-0038)。
 
-測り方ごとに、1 番目に近い文書までの距離の比が、同じ共分散の正規分布の距離の小さい側 1% より
-小さい文書と、文書全体の 45〜55% の範囲にある文書から、無作為に `--pairs` 件ずつ選ぶ。選んだ文書と
+測り方ごとに、1 番目に近い文書までの距離の比を `RANGES` の範囲に分け、各範囲から無作為に
+`--pairs` 件ずつ選び、範囲の小さい順に並べる。比の小さい順の上位は ID が違うだけのほぼ同じ文書に
+偏るため、範囲ごとに取って、近さによって組の中身がどう変わるかを読めるようにする。選んだ文書と
 その一番近い文書の題名と要旨を、`neighbours/pairs/layer_<層>_<測り方>.md` に書く。
 
     PYTHONPATH=sandbox uv run python -m analysis.cluster_check.pairs \\
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from itertools import pairwise
 from pathlib import Path
 
 import torch
@@ -23,7 +25,7 @@ from hidden_subspace.collection import COLLECTION_NAMES, collection_paths, read_
 from hidden_subspace.corpus.documents import Document
 from hidden_subspace.encoding.pooling import MEAN, POOLINGS
 
-ORDINARY = (0.45, 0.55)
+RANGES = (0.0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, float("inf"))
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -33,7 +35,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--pooling", default=MEAN, choices=POOLINGS)
     parser.add_argument("--layers", type=int, nargs="+", required=True)
     parser.add_argument("--components", type=int, help="主成分の数。省略すると全次元")
-    parser.add_argument("--pairs", type=int, default=10, help="近い組とふつうの組の、それぞれの数")
+    parser.add_argument("--pairs", type=int, default=3, help="比の範囲ごとの組の数")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--data",
@@ -91,24 +93,18 @@ def main() -> int:
         for metric in METRICS:
             first = saved[metric]["first"]
             generator = torch.Generator().manual_seed(arguments.seed)
-            threshold = saved[metric]["gaussian_threshold"]
-            low, high = first.quantile(torch.tensor(ORDINARY, dtype=first.dtype)).tolist()
-            close = (first < threshold).nonzero().ravel()
-            ordinary = ((first >= low) & (first <= high)).nonzero().ravel()
+            groups = []
+            for low, high in pairwise(RANGES):
+                candidates = ((first >= low) & (first < high)).nonzero().ravel()
+                chosen = choose(candidates, arguments.pairs, generator)
+                chosen.sort(key=lambda position: float(first[position]))
+                upper = "" if high == float("inf") else f"{high}"
+                groups.append((f"比 {low}〜{upper} ({len(candidates):,} 件から)", chosen))
             path = directory / "pairs" / f"layer_{layer:02d}_{metric}.md"
             write_pairs(
                 path,
                 heading=f"{arguments.model} 層 {layer} / {metric}",
-                groups=[
-                    (
-                        f"近い組 (比 < {threshold:.3f}、{len(close):,} 件から)",
-                        choose(close, arguments.pairs, generator),
-                    ),
-                    (
-                        f"ふつうの組 (比 {low:.3f}〜{high:.3f}、{len(ordinary):,} 件から)",
-                        choose(ordinary, arguments.pairs, generator),
-                    ),
-                ],
+                groups=groups,
                 saved=saved,
                 metric=metric,
                 documents=documents,
