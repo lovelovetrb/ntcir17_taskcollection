@@ -35,6 +35,11 @@ def nearest_neighbours(data: Tensor, queries: Tensor, *, count: int, gpu: bool) 
 
     同じ値の点があると自分より先に返ることがあるため、自分の番号だけを除く。
     """
+    if not 1 <= count < len(data):
+        raise ValueError(
+            f"近傍の数 {count} は探せません。"
+            f"1 から {len(data) - 1} (自分以外の点の数) の範囲で指定してください。"
+        )
     points = np.ascontiguousarray(data.detach().cpu().numpy(), dtype=np.float32)
     index: Any = faiss.IndexFlatL2(points.shape[1])
     if gpu:
@@ -55,7 +60,12 @@ def nearest_neighbours(data: Tensor, queries: Tensor, *, count: int, gpu: bool) 
 
 
 def median_distances(data: Tensor, queries: Tensor) -> Tensor:
-    """`queries` の各点から、自分以外の全点までの距離の中央値。精度を保つため float64 で求める。"""
+    """`queries` の各点から、自分以外の全点までの距離の中央値。精度を保つため float64 で求める。
+
+    距離の個数が偶数のときは、真ん中の 2 つの平均をとる。自分までの距離は無限大にして末尾に回す。
+    """
+    others = len(data) - 1
+    lower, upper = (others + 1) // 2, others // 2 + 1
     values = data.double()
     squared_norms = (values**2).sum(dim=1)
     medians = torch.empty(len(queries), dtype=torch.float64, device=data.device)
@@ -64,8 +74,9 @@ def median_distances(data: Tensor, queries: Tensor) -> Tensor:
         positions = torch.arange(len(rows), device=data.device)
         squared = squared_norms[rows, None] + squared_norms[None, :] - 2 * (values[rows] @ values.T)
         distances = squared.clamp_min(0).sqrt()
-        distances[positions, rows] = float("nan")
-        medians[start : start + len(rows)] = distances.nanmedian(dim=1).values
+        distances[positions, rows] = float("inf")
+        middle = distances.kthvalue(lower, dim=1).values + distances.kthvalue(upper, dim=1).values
+        medians[start : start + len(rows)] = middle / 2
     return medians
 
 

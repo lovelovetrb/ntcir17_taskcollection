@@ -9,6 +9,7 @@ from skdim.id import TwoNN
 from sklearn.neighbors import NearestNeighbors
 
 from analysis.cluster_check.neighbours import (
+    median_distances,
     mutual_rate,
     nearest_neighbours,
     overlap,
@@ -59,6 +60,15 @@ def test_a_point_is_not_its_own_neighbour_even_beside_a_duplicate() -> None:
     assert not (ours.indices == queries[:, None]).any()
     assert ours.indices[0, 0] == 20 and ours.indices[1, 0] == 10
     assert ours.distances[0, 0] == 0 and ours.distances[1, 0] == 0
+
+
+def test_the_median_of_an_even_number_of_distances_is_the_mean_of_the_middle_two() -> None:
+    """点 0 から自分以外への距離は 1 と 9 なので 5。点 1 からは 1 と 8 なので 4.5。"""
+    values = torch.tensor([[0.0], [1.0], [9.0]])
+
+    medians = median_distances(values, torch.tensor([0, 1]))
+
+    torch.testing.assert_close(medians, torch.tensor([5.0, 4.5], dtype=torch.float64))
 
 
 def test_mutual_rate_counts_neighbours_that_list_the_query_back() -> None:
