@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import faiss
 import numpy as np
@@ -16,6 +16,11 @@ import torch
 from torch import Tensor
 
 MEDIAN_CHUNK = 256
+
+Metric = Literal["cosine", "euclidean"]
+COSINE: Metric = "cosine"
+EUCLIDEAN: Metric = "euclidean"
+METRICS: tuple[Metric, ...] = (COSINE, EUCLIDEAN)
 
 
 @dataclass(frozen=True)
