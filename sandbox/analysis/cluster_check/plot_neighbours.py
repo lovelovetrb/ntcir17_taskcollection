@@ -2,7 +2,7 @@
 
 折れ線は、1 番目に近い点までの距離の比の中央値、互いに近い割合、実効的な次元 (TwoNN) を、
 測り方ごとに段を分けて描く。文書を線で、乱数データを回の平均の線と最小から最大の帯で描く。
-ヒートマップは測り方ごとに 1 枚。図の文字は英語にする。
+ヒートマップは測り方ごとに 1 枚。図の文字は日本語にし、Noto Sans CJK JP で描く。
 
     PYTHONPATH=sandbox uv run python -m analysis.cluster_check.plot_neighbours \\
         --collection ntcir2 --model cl-tohoku/bert-base-japanese-v3 --pooling mean
@@ -34,18 +34,21 @@ from analysis.cluster_check.run_neighbours import indices_file, neighbours_dir_o
 from hidden_subspace.collection import COLLECTION_NAMES
 from hidden_subspace.encoding.pooling import MEAN, POOLINGS
 
+plt.rcParams["font.family"] = "Noto Sans CJK JP"
+
 DOCUMENT_COLOR = "#2a78d6"
 GAUSSIAN_COLOR = "#8a8984"
 INTRINSIC_COLOR = "#d97a2b"
 GRID_COLOR = "#d8d7d2"
 SOURCES = (
-    (GAUSSIAN, "Gaussian (same covariance)", GAUSSIAN_COLOR),
-    (INTRINSIC, "Gaussian (intrinsic dimension)", INTRINSIC_COLOR),
+    (GAUSSIAN, "同じ共分散の正規分布", GAUSSIAN_COLOR),
+    (INTRINSIC, "実効的な次元の正規分布", INTRINSIC_COLOR),
 )
+METRIC_NAMES: dict[Metric, str] = {"cosine": "コサイン類似度", "euclidean": "ユークリッド距離"}
 PANELS: tuple[tuple[str, Callable[[NeighbourRecord], float]], ...] = (
-    ("median 1-NN distance / median distance", lambda r: r.first[r.quantiles.index(0.5)]),
-    ("mutual neighbour rate", lambda r: r.mutual),
-    ("intrinsic dimension (TwoNN)", lambda r: r.two_nn),
+    ("1 番目に近い点までの距離の比 (中央値)", lambda r: r.first[r.quantiles.index(0.5)]),
+    ("互いに近い割合", lambda r: r.mutual),
+    ("実効的な次元 (TwoNN)", lambda r: r.two_nn),
 )
 
 
@@ -82,10 +85,10 @@ def save_layer_lines(records: list[NeighbourRecord], *, title: str, path: Path) 
                 linewidth=2,
                 marker="o",
                 markersize=3,
-                label="documents",
+                label="文書",
             )
-            axis.set_title(f"{metric}: {label}", loc="left", fontsize=9)
-            axis.set_xlabel("layer", fontsize=9)
+            axis.set_title(f"{METRIC_NAMES[metric]}: {label}", loc="left", fontsize=9)
+            axis.set_xlabel("層", fontsize=9)
             axis.grid(True, axis="y", color=GRID_COLOR, linewidth=0.5)
             axis.tick_params(labelsize=8)
             for side in ("top", "right"):
@@ -107,9 +110,9 @@ def save_overlap_heatmap(matrix: np.ndarray, layers: list[int], *, title: str, p
     image = axis.imshow(matrix, vmin=0, vmax=1, cmap="Blues", origin="upper")
     axis.set_xticks(range(len(layers)), [str(layer) for layer in layers], fontsize=7)
     axis.set_yticks(range(len(layers)), [str(layer) for layer in layers], fontsize=7)
-    axis.set_xlabel("layer", fontsize=9)
-    axis.set_ylabel("layer", fontsize=9)
-    figure.colorbar(image, ax=axis, label="mean overlap of 10 nearest neighbours")
+    axis.set_xlabel("層", fontsize=9)
+    axis.set_ylabel("層", fontsize=9)
+    figure.colorbar(image, ax=axis, label="近い 10 件の重なり (平均)")
     axis.set_title(title, fontsize=9, loc="left")
     figure.tight_layout()
     figure.savefig(path, dpi=110)
@@ -141,17 +144,16 @@ def main() -> int:
     )
     records = read_neighbour_records(directory)
     layers = sorted({r.layer for r in records})
-    space = (
-        "all dimensions"
-        if arguments.components is None
-        else f"top {arguments.components} principal components"
-    )
+    space = "全次元" if arguments.components is None else f"上位 {arguments.components} 主成分"
     heading = f"{arguments.model} ({arguments.collection}, {arguments.pooling}, {space})"
     repeats = len({r.repeat for r in records if r.source == GAUSSIAN})
     lines = directory / "neighbours.png"
     save_layer_lines(
         records,
-        title=f"{heading}: {records[0].sample_size:,} documents, {repeats} draws, band = min-max",
+        title=(
+            f"{heading}: 文書 {records[0].sample_size:,} 件、乱数データ {repeats} 回 "
+            "(帯は最小〜最大)"
+        ),
         path=lines,
     )
     print(f"書き出し {lines}")
@@ -160,7 +162,7 @@ def main() -> int:
         save_overlap_heatmap(
             overlap_matrix(directory, layers, metric),
             layers,
-            title=f"{heading}\n{metric}: overlap of nearest neighbours between layers",
+            title=f"{heading}\n{METRIC_NAMES[metric]}: 層の間での近傍の重なり",
             path=path,
         )
         print(f"書き出し {path}")
