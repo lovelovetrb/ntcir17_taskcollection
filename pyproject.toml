@@ -78,6 +78,7 @@ dev = [
     "pyrefly>=1.2.0",
     "pytest>=9.1.1",
     "ruff>=0.16.5",
+    "scikit-dimension>=0.6.1",
     "scikit-learn>=1.9.1",
 ]
 viewer = [
