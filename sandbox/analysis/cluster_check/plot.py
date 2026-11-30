@@ -2,6 +2,7 @@
 
 文書の値を線で、乱数データの値を回の平均の線と最小から最大の帯で描く。縦軸は
 シルエット係数のとりうる範囲 (-1〜1) に固定し、0 に線を引く。図の文字は英語にする。
+`--components` を渡すと、その数の主成分に射影した記録を描く。
 
     PYTHONPATH=sandbox uv run python -m analysis.cluster_check.plot \
         --collection ntcir2 --model cl-tohoku/bert-base-japanese-v3 --pooling mean
@@ -37,6 +38,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--collection", required=True, choices=COLLECTION_NAMES)
     parser.add_argument("--model", required=True, help="モデルの識別子")
     parser.add_argument("--pooling", default=MEAN, choices=POOLINGS)
+    parser.add_argument("--components", type=int, help="主成分の数。省略すると全次元")
     return parser.parse_args()
 
 
@@ -115,7 +117,14 @@ def _values(records: list[SilhouetteRecord], source: str, k: int) -> list[float]
 
 def main() -> int:
     arguments = parse_arguments()
-    directory = output_dir_of(arguments.collection, arguments.model, arguments.pooling)
+    directory = output_dir_of(
+        arguments.collection, arguments.model, arguments.pooling, arguments.components
+    )
+    space = (
+        "all dimensions"
+        if arguments.components is None
+        else f"top {arguments.components} principal components"
+    )
     records = read_records(directory)
     repeats = len({r.repeat for r in records if r.source == GAUSSIAN})
     sample = records[0].sample_size
@@ -123,7 +132,8 @@ def main() -> int:
     save_silhouette_grid(
         records,
         title=(
-            f"{arguments.model} ({arguments.collection}, {arguments.pooling}): mean silhouette of "
+            f"{arguments.model} ({arguments.collection}, {arguments.pooling}, {space}): "
+            "mean silhouette of "
             f"{sample:,} documents vs Gaussian with the same covariance "
             f"({repeats} draws, band = min-max)"
         ),

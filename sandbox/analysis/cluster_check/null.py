@@ -17,7 +17,7 @@ def gaussian_like(values: Tensor, count: int, *, generator: torch.Generator) -> 
 
     乱数は `generator` の置き場所で作り、`values` の置き場所に移す。返す値は float32。
     """
-    mean, covariance = _moments(values)
+    mean, covariance = moments(values)
     factor, info = torch.linalg.cholesky_ex(covariance)
     if int(info.item()) != 0:
         raise ValueError(
@@ -36,7 +36,7 @@ def gaussian_like(values: Tensor, count: int, *, generator: torch.Generator) -> 
     return sampled
 
 
-def _moments(values: Tensor) -> tuple[Tensor, Tensor]:
+def moments(values: Tensor) -> tuple[Tensor, Tensor]:
     """平均と、n で割った共分散を float64 で求める。平均を引いてから掛け合わせる。"""
     count, dimensions = values.shape
     total = torch.zeros(dimensions, dtype=torch.float64, device=values.device)
