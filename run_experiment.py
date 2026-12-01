@@ -2,7 +2,9 @@
 """指定した実験を回し、結果を書き出す。
 
 エンコード済みのキャッシュがなければ作る。全 332,918 件のエンコードには 20 分
-以上かかるが、2 回目以降は保存したものを読む。
+以上かかるが、2 回目以降は保存したものを読む。`--no-cache` を付けると保存しない。
+`--experiment` に複数の実験を並べると、1 回のエンコードの結果を共有して順に回す
+(ADR-0041)。
 
 キャッシュは `cache/<collection>/<model_id>/<pooling>/`、記録は
 `results/<collection>/<model_id>/<pooling>/<experiment>/` に置く (ADR-0026、ADR-0035)。
@@ -11,6 +13,8 @@
     python run_experiment.py --collection ntcir1 --experiment layer-sweep
     python run_experiment.py --collection ntcir2 --experiment layer-sweep \
         --model cl-nagoya/unsup-simcse-ja-base --pooling cls
+    python run_experiment.py --collection ntcir2 \
+        --experiment layer-sweep layer-sweep-standardized --no-cache
 """
 
 from __future__ import annotations
@@ -53,7 +57,7 @@ TOP_REPORTED = 20
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collection", required=True, choices=COLLECTION_NAMES)
-    parser.add_argument("--experiment", required=True, choices=plan_names())
+    parser.add_argument("--experiment", required=True, nargs="+", choices=plan_names())
     parser.add_argument("--model", default=DEFAULT_MODEL, help="HuggingFace のモデル識別子")
     parser.add_argument("--pooling", default=MEAN, choices=POOLINGS)
     parser.add_argument(
@@ -63,6 +67,11 @@ def parse_arguments() -> argparse.Namespace:
         help="NTCIR の配布物を置いたディレクトリ",
     )
     parser.add_argument("--cache", type=Path, default=Path("cache"))
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="エンコードした隠れ状態を保存しない。保存済みのキャッシュがあれば読む",
+    )
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     return parser.parse_args()
@@ -75,6 +84,8 @@ def encoded(
     kind: str,
     texts: Sequence[str],
     ids: Sequence[str],
+    *,
+    save: bool,
 ) -> HiddenStates:
     path = cache_dir(cache_root, model_id, pooling) / f"{kind}.pt"
 
@@ -85,11 +96,17 @@ def encoded(
         print(f"  {kind}: {time.perf_counter() - started:.0f} 秒")
         return states
 
-    return encode_or_load(path, build)
+    return encode_or_load(path, build, save=save)
 
 
 def prepare(
-    collection: Collection, model_id: str, pooling: Pooling, cache_root: Path, device: str
+    collection: Collection,
+    model_id: str,
+    pooling: Pooling,
+    cache_root: Path,
+    device: str,
+    *,
+    save: bool,
 ) -> tuple[HiddenStates, HiddenStates, Relevance]:
     documents = encoded(
         model_id,
@@ -98,6 +115,7 @@ def prepare(
         "documents",
         [document_text(d) for d in collection.documents],
         [d.document_id for d in collection.documents],
+        save=save,
     ).to(device)
     queries = encoded(
         model_id,
@@ -106,6 +124,7 @@ def prepare(
         "queries",
         [query_text(t) for t in collection.topics],
         [t.topic_id for t in collection.topics],
+        save=save,
     ).to(device)
     relevance = align_relevance(collection.qrels, queries.item_ids, documents.item_ids).to(device)
     return documents, queries, relevance
@@ -163,7 +182,7 @@ def report(results: Sequence[ConfigurationResult]) -> None:
 def main() -> int:
     arguments = parse_arguments()
     print(
-        f"コレクション {arguments.collection} / 実験 {arguments.experiment} / "
+        f"コレクション {arguments.collection} / 実験 {' '.join(arguments.experiment)} / "
         f"モデル {arguments.model} / プーリング {arguments.pooling}"
     )
 
@@ -179,27 +198,29 @@ def main() -> int:
         arguments.pooling,
         arguments.cache / arguments.collection,
         arguments.device,
+        save=not arguments.no_cache,
     )
 
-    plans = build_plans(arguments.experiment, documents.layer_indices, documents.dimension_indices)
-    print(f"\n{len(plans)} 構成を評価 ({arguments.device})")
-    started = time.perf_counter()
-    results = run_experiment(
-        experiment=arguments.experiment,
-        model_id=arguments.model,
-        documents=documents,
-        queries=queries,
-        relevance=relevance,
-        plans=plans,
-        ks=CUTOFFS,
-    )
-    print(f"  {time.perf_counter() - started:.1f} 秒")
+    for experiment in dict.fromkeys(arguments.experiment):
+        plans = build_plans(experiment, documents.layer_indices, documents.dimension_indices)
+        print(f"\n{experiment}: {len(plans)} 構成を評価 ({arguments.device})")
+        started = time.perf_counter()
+        results = run_experiment(
+            experiment=experiment,
+            model_id=arguments.model,
+            documents=documents,
+            queries=queries,
+            relevance=relevance,
+            plans=plans,
+            ks=CUTOFFS,
+        )
+        print(f"  {time.perf_counter() - started:.1f} 秒")
 
-    written = write_results(
-        arguments.results / arguments.collection, results, pooling=arguments.pooling
-    )
-    print(f"\n書き出し {written}")
-    report(results.configurations)
+        written = write_results(
+            arguments.results / arguments.collection, results, pooling=arguments.pooling
+        )
+        print(f"\n書き出し {written}")
+        report(results.configurations)
     return 0
 
 

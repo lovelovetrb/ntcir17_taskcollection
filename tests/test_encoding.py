@@ -83,6 +83,36 @@ def test_encode_or_load_builds_the_cache_when_absent(tmp_path: Path) -> None:
     assert torch.equal(first.values, second.values)
 
 
+def test_encode_or_load_without_saving_leaves_no_cache(tmp_path: Path) -> None:
+    """保存しないときも、保存して読み直したときと同じ精度で返す (ADR-0041)。"""
+    values = torch.randn(2, 3, 4)
+
+    def build() -> HiddenStates:
+        return HiddenStates.of(values.clone(), item_ids=("a", "b"))
+
+    unsaved = encode_or_load(tmp_path / "unsaved.pt", build, save=False)
+    saved = encode_or_load(tmp_path / "saved.pt", build)
+
+    assert not (tmp_path / "unsaved.pt").exists()
+    assert unsaved.values.dtype == saved.values.dtype
+    assert torch.equal(unsaved.values, saved.values)
+    assert unsaved.item_ids == saved.item_ids
+
+
+def test_encode_or_load_without_saving_reads_an_existing_cache(tmp_path: Path) -> None:
+    calls: list[int] = []
+
+    def build() -> HiddenStates:
+        calls.append(1)
+        return HiddenStates.of(torch.randn(2, 3, 4), item_ids=("a", "b"))
+
+    path = tmp_path / "c.pt"
+    encode_or_load(path, build)
+    encode_or_load(path, build, save=False)
+
+    assert calls == [1]
+
+
 def test_cls_pool_takes_the_first_token_of_each_layer() -> None:
     hidden = torch.arange(2 * 3 * 4 * 1, dtype=torch.float).reshape(2, 3, 4, 1)  # 2 層 x 3 文
 
