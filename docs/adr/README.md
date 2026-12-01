@@ -51,3 +51,4 @@
 | [0036](0036-dpr-training.md) | DPR の学習データは mMARCO の三つ組から作り、Tevatron の既定値で GPU 1 枚で学習する | Accepted |
 | [0037](0037-cluster-wise-dimension-selection.md) | 隠れ状態を z スコアに直し、文書のクラスタごとに選んだ (層, 次元) で文書ごとのベクトルを組み立てて検索する | Accepted |
 | [0038](0038-neighbourhood-check.md) | 文書の近傍の近さを乱数データと比べ、シルエット係数では見えない局所的なまとまりがあるかを確かめる | Accepted |
+| [0039](0039-module-swap.md) | 生の xlm-roberta-large に DPR の Attention・FFN・埋め込みを移植し、FT の利得がどの部品にあるかを測る | Accepted |
