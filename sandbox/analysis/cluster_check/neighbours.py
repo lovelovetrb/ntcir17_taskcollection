@@ -75,8 +75,10 @@ def median_distances(data: Tensor, queries: Tensor) -> Tensor:
         squared = squared_norms[rows, None] + squared_norms[None, :] - 2 * (values[rows] @ values.T)
         distances = squared.clamp_min(0).sqrt()
         distances[positions, rows] = float("inf")
-        middle = distances.kthvalue(lower, dim=1).values + distances.kthvalue(upper, dim=1).values
-        medians[start : start + len(rows)] = middle / 2
+        middle = distances.kthvalue(lower, dim=1).values
+        if lower != upper:
+            middle = (middle + distances.kthvalue(upper, dim=1).values) / 2
+        medians[start : start + len(rows)] = middle
     return medians
 
 
