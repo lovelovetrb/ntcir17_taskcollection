@@ -6,6 +6,11 @@ layer-sweep-standardized か、標準化なしの layer-sweep) から、コサ�
 記録は `output/<collection>/<experiment>/` の `layer_ratios.jsonl`・`best_ratios.jsonl` に書き、
 表を Markdown で標準出力に書く。
 
+`--each-layer` を付けると、Attention と FFN を 1 層ずつ移植したモデル (ADR-0041) について、
+移植した層ごとに最良の層どうしの割合を出す。記録は `swap_layer_best.jsonl` (移植した層ごとの
+最良の層どうしの割合) と `swap_layer_ratios.jsonl` (評価した層ごとの割合) に、図は
+`swap_layer.png` に書く。
+
     PYTHONPATH=sandbox uv run python -m analysis.module_swap.ratios --collection ntcir2 \\
         --experiment layer-sweep-standardized \\
         --model FacebookAI/xlm-roberta-large \\
@@ -19,7 +24,8 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from analysis.module_swap.swap import METHOD, PARTS, run_name
+from analysis.module_swap.plot import plot_swap_layers
+from analysis.module_swap.swap import LAYER_PARTS, METHOD, PARTS, Part, run_name
 from hidden_subspace.collection import COLLECTION_NAMES
 from hidden_subspace.experiment.results import Configuration
 from hidden_subspace.experiment.writer import SUMMARY_FILE, results_dir
@@ -87,6 +93,15 @@ def best_ratio(
     )
 
 
+def swap_layer_ratios(
+    raw: dict[int, float], dpr: dict[int, float], swapped_by_layer: dict[int, dict[int, float]]
+) -> dict[int, BestRatio]:
+    """移植した層ごとの、最良の層どうしの割合。"""
+    return {
+        layer: best_ratio(raw, swapped, dpr) for layer, swapped in sorted(swapped_by_layer.items())
+    }
+
+
 def read_scores(root: Path, model_id: str, experiment: str) -> dict[int, float]:
     """層ごとの、コサイン類似度の nDCG@1000。"""
     path = results_dir(root, model_id, POOLING, experiment) / SUMMARY_FILE
@@ -117,6 +132,7 @@ def main() -> None:
     parser.add_argument("--dpr-run-name", required=True)
     parser.add_argument("--experiment", required=True, choices=EXPERIMENTS)
     parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--each-layer", action="store_true")
     args = parser.parse_args()
 
     root = args.results / args.collection
@@ -124,6 +140,9 @@ def main() -> None:
     dpr = read_scores(root, f"dpr/{args.model}/{args.dpr_run_name}", args.experiment)
     output = OUTPUT_ROOT / args.collection / args.experiment
     output.mkdir(parents=True, exist_ok=True)
+    if args.each_layer:
+        report_swap_layers(root, args.model, args.dpr_run_name, args.experiment, raw, dpr, output)
+        return
 
     layer_lines, best_lines = [], []
     best_table = [
@@ -155,6 +174,55 @@ def main() -> None:
 
     (output / "layer_ratios.jsonl").write_text("\n".join(layer_lines) + "\n", encoding="utf-8")
     (output / "best_ratios.jsonl").write_text("\n".join(best_lines) + "\n", encoding="utf-8")
+
+
+def report_swap_layers(
+    root: Path,
+    model: str,
+    dpr_run_name: str,
+    experiment: str,
+    raw: dict[int, float],
+    dpr: dict[int, float],
+    output: Path,
+) -> None:
+    """層の数は、生のモデルの記録にある最後の層から決める (層 0 は埋め込み)。"""
+    swapped_layers = range(1, max(raw) + 1)
+    best_by_part: dict[Part, dict[int, BestRatio]] = {}
+    best_lines, layer_lines = [], []
+    for part in LAYER_PARTS:
+        swapped_by_layer = {
+            layer: read_scores(
+                root, f"{METHOD}/{model}/{run_name(part, dpr_run_name, layer)}", experiment
+            )
+            for layer in swapped_layers
+        }
+        best_by_part[part] = swap_layer_ratios(raw, dpr, swapped_by_layer)
+        for layer, best in best_by_part[part].items():
+            best_lines.append(json.dumps({"part": part, "swapped": layer, **asdict(best)}))
+            layer_lines += [
+                json.dumps({"part": part, "swapped": layer, **asdict(row)})
+                for row in layer_ratios(raw, swapped_by_layer[layer], dpr)
+            ]
+
+    print("| 移植した層 | " + " | ".join(f"{part} 割合 (最良の層)" for part in LAYER_PARTS) + " |")
+    print("|---|" + "---|" * len(LAYER_PARTS))
+    for layer in swapped_layers:
+        bests = [best_by_part[part][layer] for part in LAYER_PARTS]
+        cells = [f"{_format(best.ratio)} ({best.swapped_layer})" for best in bests]
+        print(f"| {layer} | " + " | ".join(cells) + " |")
+
+    (output / "swap_layer_best.jsonl").write_text("\n".join(best_lines) + "\n", encoding="utf-8")
+    (output / "swap_layer_ratios.jsonl").write_text("\n".join(layer_lines) + "\n", encoding="utf-8")
+    figure = output / "swap_layer.png"
+    plot_swap_layers(
+        {
+            part: {layer: best.ratio for layer, best in bests.items()}
+            for part, bests in best_by_part.items()
+        },
+        f"{experiment}: 1 層ずつ移植したときに取り戻せた割合 (最良の層どうし)",
+        figure,
+    )
+    print(f"\n図 {figure}")
 
 
 if __name__ == "__main__":
