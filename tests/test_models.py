@@ -11,7 +11,7 @@ from hidden_subspace.models import resolve_model
 BASE_ID = "cl-tohoku/bert-base-japanese-v3"
 RUN_NAME = "bert-base-japanese-v3-ep3-bs128-lr5e-05-wu0.06"
 SAVED_FILES = ("config.json", "model.safetensors", "tokenizer_config.json")
-METHODS = pytest.mark.parametrize("method", ["dapt", "dpr"])
+METHODS = pytest.mark.parametrize("method", ["dapt", "dpr", "module-swap"])
 
 
 def directory_of(method: str) -> Path:
