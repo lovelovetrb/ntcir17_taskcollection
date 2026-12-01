@@ -21,9 +21,9 @@ from __future__ import annotations
 import argparse
 import copy
 
-from transformers import AutoModel, AutoTokenizer, PreTrainedTokenizerBase
+from transformers import AutoConfig, AutoModel, AutoTokenizer, PreTrainedTokenizerBase
 
-from analysis.module_swap.swap import PARTS, save, swap
+from analysis.module_swap.swap import LAYER_PARTS, PARTS, save, swap
 from hidden_subspace.models import resolve_model
 
 
@@ -37,6 +37,22 @@ def main() -> None:
     args = parser.parse_args()
     if args.layers and not args.each_layer:
         parser.error("--layers は --each-layer と一緒に指定してください。")
+    without_layers = [part for part in args.parts if part not in LAYER_PARTS]
+    if args.each_layer and without_layers:
+        parser.error(
+            f"{', '.join(without_layers)} は層を持ちません。"
+            f"--each-layer では --parts に {' '.join(LAYER_PARTS)} だけを指定してください。"
+        )
+
+    # 層の指定は、モデルを読み込む前に設定だけで確かめる
+    layers: list[int | None] = [None]
+    if args.each_layer:
+        layer_count = AutoConfig.from_pretrained(args.model).num_hidden_layers
+        chosen: list[int] = args.layers or list(range(1, layer_count + 1))
+        missing = [layer for layer in chosen if not 1 <= layer <= layer_count]
+        if missing:
+            parser.error(f"層 {missing} はありません。1〜{layer_count} の層を指定してください。")
+        layers = list(chosen)
 
     raw = AutoModel.from_pretrained(args.model)
     dpr = AutoModel.from_pretrained(resolve_model(f"dpr/{args.model}/{args.dpr_run_name}"))
@@ -45,9 +61,6 @@ def main() -> None:
         raise TypeError(
             f"{args.model} のトークナイザを読み込めません。モデルの識別子を確かめてください。"
         )
-    layers: list[int | None] = [None]
-    if args.each_layer:
-        layers = list(args.layers or range(1, raw.config.num_hidden_layers + 1))
     for part in args.parts:
         for layer in layers:
             swapped = copy.deepcopy(raw)
