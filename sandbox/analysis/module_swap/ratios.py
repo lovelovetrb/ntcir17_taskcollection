@@ -102,6 +102,16 @@ def swap_layer_ratios(
     }
 
 
+def swap_layer_record(
+    part: Part, swap_layer: int, ratio: LayerRatio | BestRatio
+) -> dict[str, object]:
+    """移植した層は `swap_layer` に書く。
+
+    `swapped` は移植したモデルのスコア、`layer` は評価した層で、名前が重なると上書きされる。
+    """
+    return {"part": part, "swap_layer": swap_layer, **asdict(ratio)}
+
+
 def read_scores(root: Path, model_id: str, experiment: str) -> dict[int, float]:
     """層ごとの、コサイン類似度の nDCG@1000。"""
     path = results_dir(root, model_id, POOLING, experiment) / SUMMARY_FILE
@@ -198,9 +208,9 @@ def report_swap_layers(
         }
         best_by_part[part] = swap_layer_ratios(raw, dpr, swapped_by_layer)
         for layer, best in best_by_part[part].items():
-            best_lines.append(json.dumps({"part": part, "swapped": layer, **asdict(best)}))
+            best_lines.append(json.dumps(swap_layer_record(part, layer, best)))
             layer_lines += [
-                json.dumps({"part": part, "swapped": layer, **asdict(row)})
+                json.dumps(swap_layer_record(part, layer, row))
                 for row in layer_ratios(raw, swapped_by_layer[layer], dpr)
             ]
 
