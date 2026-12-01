@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from analysis.module_swap.ratios import best_ratio, layer_ratios, swap_layer_ratios
+from analysis.module_swap.ratios import (
+    best_ratio,
+    layer_ratios,
+    swap_layer_ratios,
+    swap_layer_record,
+)
 
 RAW = {0: 0.01, 1: 0.05, 2: 0.02}
 SWAPPED = {0: 0.02, 1: 0.06, 2: 0.10}
@@ -46,3 +51,18 @@ def test_swap_layer_ratios_give_one_best_ratio_per_swapped_layer() -> None:
     assert ratios[1] == best_ratio(RAW, SWAPPED, DPR)
     assert ratios[2].swapped_layer == 1
     assert ratios[2].ratio == pytest.approx((0.20 - 0.05) / (0.30 - 0.05))
+
+
+def test_swap_layer_record_keeps_the_swapped_layer_apart_from_the_scores() -> None:
+    """移植した層の番号は、スコアの `swapped` や評価した層の `layer` と別の項目に書く。"""
+    best = best_ratio(RAW, SWAPPED, DPR)
+    row = layer_ratios(RAW, SWAPPED, DPR)[2]
+
+    best_record = swap_layer_record("ffn", 7, best)
+    row_record = swap_layer_record("ffn", 7, row)
+
+    assert best_record["swap_layer"] == 7
+    assert best_record["swapped"] == best.swapped
+    assert row_record["swap_layer"] == 7
+    assert row_record["layer"] == 2
+    assert row_record["part"] == "ffn"
