@@ -54,3 +54,4 @@
 | [0039](0039-module-swap.md) | 生の xlm-roberta-large に DPR の Attention・FFN・埋め込みを移植し、FT の利得がどの部品にあるかを測る | Accepted |
 | [0040](0040-unstandardized-ratios.md) | 移植で取り戻せた割合を、標準化なしでも求める | Accepted |
 | [0041](0041-layerwise-module-swap.md) | Attention と FFN を 1 層ずつ移植し、FT の利得がどの層にあるかを測る | Accepted |
+| [0042](0042-module-response-to-pos.md) | 品詞を 1 か所置き換えた文書で、FT 前後の各層の Attention ヘッドと FFN の反応の変化を測る | Accepted |
