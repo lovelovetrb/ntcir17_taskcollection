@@ -53,3 +53,4 @@
 | [0038](0038-neighbourhood-check.md) | 文書の近傍の近さを乱数データと比べ、シルエット係数では見えない局所的なまとまりがあるかを確かめる | Accepted |
 | [0039](0039-module-swap.md) | 生の xlm-roberta-large に DPR の Attention・FFN・埋め込みを移植し、FT の利得がどの部品にあるかを測る | Accepted |
 | [0040](0040-unstandardized-ratios.md) | 移植で取り戻せた割合を、標準化なしでも求める | Accepted |
+| [0041](0041-layerwise-module-swap.md) | Attention と FFN を 1 層ずつ移植し、FT の利得がどの層にあるかを測る | Accepted |
