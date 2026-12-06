@@ -10,7 +10,7 @@ from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from transformers import PreTrainedTokenizerFast, XLMRobertaConfig, XLMRobertaModel
 
-from analysis.module_swap.swap import PARTS, Part, part_of, save, swap
+from analysis.module_swap.swap import LAYER_PARTS, PARTS, Part, part_of, save, swap
 from hidden_subspace.models import resolve_model
 
 LAYERS = 2
@@ -103,3 +103,46 @@ def test_saved_model_is_found_by_its_identifier(
 
     assert directory == Path("cache/module-swap") / BASE_ID / "models" / f"{part}-{DPR_RUN_NAME}"
     assert Path(resolve_model(f"module-swap/{BASE_ID}/{part}-{DPR_RUN_NAME}")) == directory
+
+
+@pytest.mark.parametrize("part", LAYER_PARTS)
+@pytest.mark.parametrize("layer", range(1, LAYERS + 1))
+def test_swap_of_one_layer_takes_only_that_layer_from_dpr(part: Part, layer: int) -> None:
+    """層の番号は隠れ状態の番号で、`encoder.layer[layer - 1]` を置き換える (ADR-0041)。"""
+    raw, dpr = tiny_model(0), tiny_model(1)
+    original = {name: value.clone() for name, value in raw.state_dict().items()}
+    swapped_names = {
+        name for name in EXPECTED[part] if name.startswith(f"encoder.layer.{layer - 1}.")
+    }
+
+    swap(raw, dpr, part, layer=layer)
+
+    assert swapped_names
+    dpr_values = dpr.state_dict()
+    for name, value in raw.named_parameters():
+        expected = dpr_values[name] if name in swapped_names else original[name]
+        torch.testing.assert_close(value, expected, rtol=0, atol=0, msg=name)
+
+
+@pytest.mark.parametrize("layer", [0, LAYERS + 1])
+def test_swap_refuses_a_layer_the_model_does_not_have(layer: int) -> None:
+    with pytest.raises(ValueError):
+        swap(tiny_model(0), tiny_model(1), "attention", layer=layer)
+
+
+def test_swap_refuses_a_layer_for_the_embeddings() -> None:
+    """埋め込みは層を持たない。"""
+    with pytest.raises(ValueError):
+        swap(tiny_model(0), tiny_model(1), "embeddings", layer=1)
+
+
+def test_saved_model_of_one_layer_is_found_by_its_identifier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    directory = save(tiny_model(0), tiny_tokenizer(), BASE_ID, "ffn", DPR_RUN_NAME, layer=5)
+
+    run_name = f"ffn-L05-{DPR_RUN_NAME}"
+    assert directory == Path("cache/module-swap") / BASE_ID / "models" / run_name
+    assert Path(resolve_model(f"module-swap/{BASE_ID}/{run_name}")) == directory
