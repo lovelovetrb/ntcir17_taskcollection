@@ -1,0 +1,23 @@
+name: proper-noun_p25
+cells:
+- layer: 24
+  module: head
+  head: 11
+- layer: 24
+  module: head
+  head: 2
+- layer: 24
+  module: head
+  head: 1
+- layer: 23
+  module: head
+  head: 9
+- layer: 23
+  module: head
+  head: 6
+- layer: 23
+  module: head
+  head: 7
+- layer: 24
+  module: head
+  head: 4
