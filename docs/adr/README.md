@@ -55,4 +55,5 @@
 | [0040](0040-unstandardized-ratios.md) | 移植で取り戻せた割合を、標準化なしでも求める | Accepted |
 | [0041](0041-layerwise-module-swap.md) | Attention と FFN を 1 層ずつ移植し、FT の利得がどの層にあるかを測る | Accepted |
 | [0042](0042-module-response-to-pos.md) | 品詞を 1 か所置き換えた文書で、FT 前後の各層の Attention ヘッドと FFN の反応の変化を測る | Superseded in part by 0043 |
-| [0043](0043-fixed-substitution-candidates.md) | 置き換えの候補を、格助詞と接続詞は固定の 8 語にし、接続詞は文の頭のものに限る | Accepted |
+| [0043](0043-fixed-substitution-candidates.md) | 置き換えの候補を、格助詞と接続詞は固定の 8 語にし、接続詞は文の頭のものに限る | Superseded in part by 0044 |
+| [0044](0044-noun-vocabulary-from-whole-collection.md) | 名詞の置き換え先の語彙を文書集合全体で数え、使う文書はシードで並べ替えて先頭から選ぶ | Accepted |
