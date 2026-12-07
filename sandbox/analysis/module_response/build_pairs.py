@@ -1,11 +1,11 @@
 """mMARCO 日本語版の、DPR の学習に出てこない文書から、グループごとにペアを作る
-(ADR-0042・ADR-0043)。
+(ADR-0042〜ADR-0044)。
 
-文書は ID とシードから決まるハッシュで間引いて選ぶ (文書集合の並びの偏りを避ける)。文字化けを
-含む文書は使わない。格助詞と接続詞の語彙は固定の 8 語とする。名詞の語彙は、選んだ文書の先頭
-`--vocabulary-documents` 件で置き換え元になれる語を数え、出現回数の上位
-`--vocabulary-size` 語とする。
-ペアは `output/pairs/<グループ>.jsonl` に書く。GPU は使わない。
+未学習の文書を全部読み込み、シードで並べ替えてから先頭から使う。文字化けを含む文書と、
+`--max-tokens` を超える文書は使わない。格助詞と接続詞の語彙は固定の 8 語とする。名詞の語彙は、
+文書集合全体 (学習に使った文書も含む) で置き換え元になれる語を数え、出現回数の上位
+`--vocabulary-size` 語とする。どれかのグループが `--per-group` 件に届かなければ、何も書かずに
+止める。ペアは `output/pairs/<グループ>.jsonl` に書く。GPU は使わない。
 
     PYTHONPATH=sandbox uv run python -m analysis.module_response.build_pairs
 """
@@ -13,12 +13,11 @@
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import random
-import zlib
 from collections import Counter
 from collections.abc import Iterator
+from multiprocessing import Pool
 from pathlib import Path
 
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
@@ -29,13 +28,12 @@ from analysis.module_response.pairs import (
     CONJUNCTION,
     CONJUNCTIONS,
     GROUPS,
-    candidate_documents,
-    is_candidate,
-    is_garbled,
+    check_counts,
+    count_vocabulary,
     make_pair,
     new_tagger,
+    shuffled_documents,
     training_document_ids,
-    words_with_spans,
 )
 
 MMARCO = Path("cache/dpr/data/mmarco/data")
@@ -51,12 +49,38 @@ FILE_NAMES = {
 }
 
 
-def sampled(
-    documents: Iterator[tuple[str, str]], seed: int, stride: int
-) -> Iterator[tuple[str, str]]:
-    for doc_id, text in documents:
-        if zlib.crc32(f"{seed}:{doc_id}".encode()) % stride == 0:
-            yield doc_id, text
+CHUNK = 20_000
+
+_tagger = None
+
+
+def _count_chunk(texts: list[str]) -> dict[str, Counter[str]]:
+    global _tagger
+    if _tagger is None:
+        _tagger = new_tagger()
+    return count_vocabulary(texts, _tagger)
+
+
+def _chunks(collection: Path) -> Iterator[list[str]]:
+    chunk: list[str] = []
+    with collection.open(encoding="utf-8") as lines:
+        for line in lines:
+            chunk.append(line.rstrip("\n").split("\t", 1)[1])
+            if len(chunk) == CHUNK:
+                yield chunk
+                chunk = []
+    if chunk:
+        yield chunk
+
+
+def collection_vocabulary(collection: Path, workers: int) -> dict[str, Counter[str]]:
+    """文書集合全体で、グループごとの出現回数を数える。"""
+    totals: dict[str, Counter[str]] = {}
+    with Pool(workers) as pool:
+        for counts in pool.imap_unordered(_count_chunk, _chunks(collection)):
+            for group, counter in counts.items():
+                totals.setdefault(group, Counter()).update(counter)
+    return totals
 
 
 def main() -> None:
@@ -68,9 +92,8 @@ def main() -> None:
     parser.add_argument("--triples", type=Path, default=MMARCO / "triples.train.ids.small.tsv")
     parser.add_argument("--per-group", type=int, default=2000)
     parser.add_argument("--max-tokens", type=int, default=150)
-    parser.add_argument("--vocabulary-documents", type=int, default=200_000)
     parser.add_argument("--vocabulary-size", type=int, default=1000)
-    parser.add_argument("--stride", type=int, default=20)
+    parser.add_argument("--workers", type=int, default=32)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
@@ -85,18 +108,12 @@ def main() -> None:
         return len(tokenizer(text)["input_ids"])
 
     excluded = training_document_ids(args.triples)
-    print(f"学習の文書 {len(excluded):,} 件を除く")
+    documents = shuffled_documents(args.collection, excluded, args.seed)
+    print(
+        f"学習の文書 {len(excluded):,} 件を除き、未学習で文字化けのない文書 {len(documents):,} 件"
+    )
 
-    def documents() -> Iterator[tuple[str, str]]:
-        chosen = sampled(candidate_documents(args.collection, excluded), args.seed, args.stride)
-        return ((doc_id, text) for doc_id, text in chosen if not is_garbled(text))
-
-    counts: dict[str, Counter[str]] = {group: Counter() for group in GROUPS}
-    for _, text in itertools.islice(documents(), args.vocabulary_documents):
-        for surface, start, _, feature in words_with_spans(text, tagger):
-            for group in GROUPS:
-                if is_candidate(group, surface, feature, text, start):
-                    counts[group][surface] += 1
+    counts = collection_vocabulary(args.collection, args.workers)
     vocabulary = {
         group: [word for word, _ in counter.most_common(args.vocabulary_size)]
         for group, counter in counts.items()
@@ -109,7 +126,7 @@ def main() -> None:
     rng = random.Random(args.seed)
     pairs: dict[str, list[dict[str, object]]] = {group: [] for group in GROUPS}
     seen = 0
-    for doc_id, text in documents():
+    for doc_id, text in documents:
         if all(len(found) >= args.per_group for found in pairs.values()):
             break
         seen += 1
@@ -122,6 +139,9 @@ def main() -> None:
             if pair is not None:
                 pairs[group].append({"doc_id": doc_id, "original_text": text, **pair.__dict__})
 
+    print(f"見た文書 {seen:,} 件")
+    check_counts(pairs, args.per_group)
+
     OUTPUT.mkdir(parents=True, exist_ok=True)
     for group, found in pairs.items():
         path = OUTPUT / f"{FILE_NAMES[group]}.jsonl"
@@ -130,7 +150,6 @@ def main() -> None:
             encoding="utf-8",
         )
         print(f"{group}: {len(found):,} 件 → {path}")
-    print(f"見た文書 {seen:,} 件")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,8 @@ from __future__ import annotations
 import importlib
 import random
 import re
-from collections.abc import Callable, Iterator
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -133,3 +134,41 @@ def candidate_documents(collection: Path, excluded: set[str]) -> Iterator[tuple[
             doc_id, text = line.rstrip("\n").split("\t", 1)
             if doc_id not in excluded:
                 yield doc_id, text
+
+
+def shuffled_documents(collection: Path, excluded: set[str], seed: int) -> list[tuple[str, str]]:
+    """`excluded` になく、文字化けのない文書を、シードで並べ替えて返す。
+
+    文書集合は同じ話題の文書が続けて並ぶので、先頭から使うと話題が偏る。
+    """
+    documents = [
+        (doc_id, text)
+        for doc_id, text in candidate_documents(collection, excluded)
+        if not is_garbled(text)
+    ]
+    random.Random(seed).shuffle(documents)
+    return documents
+
+
+def count_vocabulary(texts: Iterable[str], tagger: Any) -> dict[str, Counter[str]]:
+    """グループごとに、置き換え元になれる語の出現回数を数える。文字化けのある文書は飛ばす。"""
+    counts: dict[str, Counter[str]] = {group: Counter() for group in GROUPS}
+    for text in texts:
+        if is_garbled(text):
+            continue
+        for surface, start, _, feature in words_with_spans(text, tagger):
+            for group in GROUPS:
+                if is_candidate(group, surface, feature, text, start):
+                    counts[group][surface] += 1
+    return counts
+
+
+def check_counts(pairs: Mapping[str, Sequence[object]], per_group: int) -> None:
+    """どれかのグループが `per_group` 件に届いていなければ止める。"""
+    short = {group: len(found) for group, found in pairs.items() if len(found) < per_group}
+    if short:
+        detail = "、".join(f"{group} {count:,} 件" for group, count in short.items())
+        raise ValueError(
+            f"ペアが {per_group:,} 件に届いていないグループがあります ({detail})。"
+            "既存のペアは書き換えていません。使う文書を増やすか、件数を減らしてください。"
+        )
