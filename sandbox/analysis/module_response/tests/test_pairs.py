@@ -10,9 +10,12 @@ import pytest
 from analysis.module_response.pairs import (
     GROUPS,
     candidate_documents,
+    check_counts,
+    count_vocabulary,
     is_garbled,
     make_pair,
     new_tagger,
+    shuffled_documents,
     training_document_ids,
 )
 
@@ -151,3 +154,51 @@ def test_conjunction_outside_the_fixed_list_is_not_chosen() -> None:
     )
 
     assert pair is None
+
+
+def write_collection(path: Path, count: int) -> None:
+    path.write_text("".join(f"{i}\t文書{i}です。\n" for i in range(count)), encoding="utf-8")
+
+
+def test_shuffled_documents_are_reproducible_and_cover_every_candidate(tmp_path: Path) -> None:
+    """並びの偏りを避けるため、未学習の文書全体をシードで並べ替えてから先頭から使う。"""
+    collection = tmp_path / "collection.tsv"
+    write_collection(collection, 50)
+    excluded = {"3", "7"}
+
+    first = shuffled_documents(collection, excluded, seed=0)
+    again = shuffled_documents(collection, excluded, seed=0)
+    other = shuffled_documents(collection, excluded, seed=1)
+
+    assert first == again
+    assert first != other
+    assert sorted(doc_id for doc_id, _ in first) == sorted(
+        str(i) for i in range(50) if str(i) not in excluded
+    )
+    assert [doc_id for doc_id, _ in first] != [str(i) for i in range(50) if str(i) not in excluded]
+
+
+def test_shuffled_documents_leave_out_garbled_text(tmp_path: Path) -> None:
+    collection = tmp_path / "collection.tsv"
+    collection.write_text("1\t普通の文書。\n2\t価格はÂ£10です。\n", encoding="utf-8")
+
+    assert shuffled_documents(collection, set(), seed=0) == [("1", "普通の文書。")]
+
+
+def test_count_vocabulary_counts_only_candidates_and_skips_garbled_text() -> None:
+    counts = count_vocabulary(
+        ["東京で会議があった。東京へ行く。", "価格はÂ£10で、東京にある。"], TAGGER
+    )
+
+    assert counts["名詞: 地名"]["東京"] == 2
+    assert counts["格助詞"]["で"] == 1
+    assert counts["格助詞"]["の"] == 0
+
+
+def test_check_counts_refuses_a_group_short_of_pairs() -> None:
+    """件数が足りないまま、既存のペアを上書きしない。"""
+    pairs = {"格助詞": [{}] * 3, "接続詞": [{}] * 2}
+
+    check_counts(pairs, 2)
+    with pytest.raises(ValueError, match="格助詞"):
+        check_counts(pairs, 4)
