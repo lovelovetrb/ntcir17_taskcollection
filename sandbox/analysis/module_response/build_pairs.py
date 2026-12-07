@@ -74,10 +74,14 @@ def _chunks(collection: Path) -> Iterator[list[str]]:
 
 
 def collection_vocabulary(collection: Path, workers: int) -> dict[str, Counter[str]]:
-    """文書集合全体で、グループごとの出現回数を数える。"""
+    """文書集合全体で、グループごとの出現回数を数える。
+
+    結果は文書集合の順に足し合わせる。終わった順に足すと、同じ回数の語の並びが実行ごとに変わり、
+    同じシードでも語彙と置き換え先が変わる。
+    """
     totals: dict[str, Counter[str]] = {}
     with Pool(workers) as pool:
-        for counts in pool.imap_unordered(_count_chunk, _chunks(collection)):
+        for counts in pool.imap(_count_chunk, _chunks(collection)):
             for group, counter in counts.items():
                 totals.setdefault(group, Counter()).update(counter)
     return totals
