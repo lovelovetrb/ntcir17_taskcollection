@@ -106,3 +106,28 @@ def test_cells_outside_the_model_are_refused(cell: Cell) -> None:
     """モデルを読み込む前に、層の数とヘッドの数だけで確かめる。"""
     with pytest.raises(ValueError):
         check_cells([cell], layers=LAYERS, heads=HEADS)
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        Cell(layer=1.5, module="ffn"),  # type: ignore[arg-type]
+        Cell(layer=True, module="ffn"),
+        Cell(layer=1, module="head", head=1.5),  # type: ignore[arg-type]
+        Cell(layer=1, module="head", head=True),
+    ],
+)
+def test_cells_with_non_integer_numbers_are_refused(cell: Cell) -> None:
+    """整数でない層を通すと、何も移植せずに移植済みとして保存してしまう。"""
+    with pytest.raises(ValueError):
+        check_cells([cell], layers=LAYERS, heads=HEADS)
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "group/run", "/tmp/run"])
+def test_config_name_must_be_a_single_name(tmp_path: Path, name: str) -> None:
+    """name は保存先の 1 つのディレクトリ名になる。区切りがあると識別子で読めない。"""
+    path = tmp_path / "config.yaml"
+    path.write_text(f'name: "{name}"\ncells:\n  - {{layer: 1, module: ffn}}\n', encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        load_config(path)

@@ -33,6 +33,19 @@ class Cell:
     head: int | None = None
 
 
+def _is_integer(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def check_name(name: object) -> str:
+    """name は保存先の 1 つのディレクトリ名になるので、区切りのない 1 つの名前に限る。"""
+    if not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\\" in name:
+        raise ValueError(
+            f"name {name!r} は使えません。区切り (/) を含まない 1 つの名前を指定してください。"
+        )
+    return name
+
+
 def load_config(path: Path) -> tuple[str, list[Cell]]:
     """設定ファイルから、名前とセルの並びを読む。"""
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -40,7 +53,7 @@ def load_config(path: Path) -> tuple[str, list[Cell]]:
         Cell(layer=cell["layer"], module=cell["module"], head=cell.get("head"))
         for cell in config["cells"]
     ]
-    return config["name"], cells
+    return check_name(config["name"]), cells
 
 
 def check_cells(cells: Sequence[Cell], *, layers: int, heads: int) -> None:
@@ -50,9 +63,11 @@ def check_cells(cells: Sequence[Cell], *, layers: int, heads: int) -> None:
             raise ValueError(
                 f"{cell} の module は使えません。{' か '.join(MODULES)} を指定してください。"
             )
-        if not 1 <= cell.layer <= layers:
+        if not _is_integer(cell.layer) or not 1 <= cell.layer <= layers:
             raise ValueError(f"{cell} の層はありません。1〜{layers} の層を指定してください。")
-        if cell.module == "head" and (cell.head is None or not 1 <= cell.head <= heads):
+        if cell.module == "head" and (
+            cell.head is None or not _is_integer(cell.head) or not 1 <= cell.head <= heads
+        ):
             raise ValueError(
                 f"{cell} のヘッドはありません。1〜{heads} のヘッドを指定してください。"
             )
