@@ -87,6 +87,14 @@ def collection_vocabulary(collection: Path, workers: int) -> dict[str, Counter[s
     return totals
 
 
+def positive_int(value: str) -> int:
+    """1 以上の整数だけを受け付ける。"""
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"{value} は使えません。1 以上の整数を指定してください。")
+    return number
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="FacebookAI/xlm-roberta-large")
@@ -94,7 +102,7 @@ def main() -> None:
         "--collection", type=Path, default=MMARCO / "google/collections/japanese_collection.tsv"
     )
     parser.add_argument("--triples", type=Path, default=MMARCO / "triples.train.ids.small.tsv")
-    parser.add_argument("--per-group", type=int, default=2000)
+    parser.add_argument("--per-group", type=positive_int, default=2000)
     parser.add_argument("--max-tokens", type=int, default=150)
     parser.add_argument("--vocabulary-size", type=int, default=1000)
     parser.add_argument("--workers", type=int, default=32)

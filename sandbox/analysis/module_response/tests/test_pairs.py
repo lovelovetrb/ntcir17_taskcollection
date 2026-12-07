@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import random
 from pathlib import Path
 
 import pytest
 
+from analysis.module_response.build_pairs import positive_int
 from analysis.module_response.pairs import (
     GROUPS,
     candidate_documents,
@@ -202,3 +204,14 @@ def test_check_counts_refuses_a_group_short_of_pairs() -> None:
     check_counts(pairs, 2)
     with pytest.raises(ValueError, match="格助詞"):
         check_counts(pairs, 4)
+
+
+@pytest.mark.parametrize("value", ["0", "-3"])
+def test_per_group_refuses_a_count_below_one(value: str) -> None:
+    """0 件以下を受け付けると、件数の確認を素通りして全グループを空で上書きする。"""
+    with pytest.raises(argparse.ArgumentTypeError):
+        positive_int(value)
+
+
+def test_per_group_accepts_a_positive_count() -> None:
+    assert positive_int("2000") == 2000
