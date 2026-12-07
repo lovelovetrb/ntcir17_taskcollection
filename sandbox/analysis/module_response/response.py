@@ -80,12 +80,24 @@ def deltas(
     batch_size: int,
     device: str,
 ) -> np.ndarray:
-    """ペアごと・セルごとの ‖置き換え後 - 置き換え前‖。[ペア, 層, ヘッド数 + 1]。"""
+    """ペアごと・セルごとの ‖置き換え後 - 置き換え前‖。[ペア, 層, ヘッド数 + 1]。
+
+    出力は 1 ペアあたり [層, セル, 次元] と大きいので、`batch_size` ずつ置き換え前後を通し、
+    その場で差の大きさだけを残す。
+    """
     if len(originals) != len(substituted):
         raise ValueError(
             f"置き換え前 ({len(originals)} 件) と置き換え後 ({len(substituted)} 件) の数が"
             "違います。同じ数のペアを渡してください。"
         )
-    before = module_outputs(model, tokenizer, originals, batch_size=batch_size, device=device)
-    after = module_outputs(model, tokenizer, substituted, batch_size=batch_size, device=device)
-    return np.asarray(np.linalg.norm(after - before, axis=-1), dtype=np.float32)
+    parts = []
+    for start in range(0, len(originals), batch_size):
+        end = start + batch_size
+        before = module_outputs(
+            model, tokenizer, originals[start:end], batch_size=batch_size, device=device
+        )
+        after = module_outputs(
+            model, tokenizer, substituted[start:end], batch_size=batch_size, device=device
+        )
+        parts.append(np.linalg.norm(after - before, axis=-1))
+    return np.concatenate(parts).astype(np.float32)
