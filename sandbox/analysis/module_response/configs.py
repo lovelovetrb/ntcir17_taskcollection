@@ -35,8 +35,10 @@ def select_by_share(change: np.ndarray, share: float) -> list[Cell]:
     """|d の中央値| の大きい順に、合計の `share` に届くまでのセルを選ぶ (届いたセルまで含む)。"""
     magnitude = np.abs(change)
     order = np.argsort(-magnitude, axis=None, kind="stable")
-    sorted_values = magnitude.ravel()[order]
-    reached = np.cumsum(sorted_values) >= share * sorted_values.sum() - _TOLERANCE
+    # float32 のまま累積和と合計を別々に取ると、丸め差で累積和の最後が合計に届かないことがある。
+    # float64 で累積し、その最後を合計として使う
+    cumulative = np.cumsum(magnitude.ravel()[order], dtype=np.float64)
+    reached = cumulative >= share * cumulative[-1] - _TOLERANCE
     count = int(np.argmax(reached)) + 1
     heads = change.shape[1] - 1
     positions = [np.unravel_index(index, change.shape) for index in order[:count]]

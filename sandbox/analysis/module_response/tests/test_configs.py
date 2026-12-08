@@ -90,3 +90,14 @@ def test_written_config_can_be_read_back(tmp_path: Path) -> None:
             {"layer": 2, "module": "ffn"},
         ],
     }
+
+
+def test_full_share_chooses_every_cell_even_with_float32_input() -> None:
+    """float32 の累積和と合計の丸め差で、100% に届かず 1 セルだけ選ぶことがないようにする。"""
+    # この値では、float32 の累積和の最後が合計にわずかに届かない
+    rng = np.random.default_rng(1)
+    change = (rng.random((24, 17)) * 0.01).astype(np.float32)
+
+    cells = select_by_share(change, 1.0)
+
+    assert len(cells) == change.size
