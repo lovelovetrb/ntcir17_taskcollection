@@ -15,7 +15,7 @@ import yaml
 
 Cell = dict[str, int | str]
 
-_TOLERANCE = 1e-12
+_RELATIVE_TOLERANCE = 1e-9
 
 
 def cell_at(layer_index: int, cell_index: int, heads: int) -> Cell:
@@ -38,7 +38,8 @@ def select_by_share(change: np.ndarray, share: float) -> list[Cell]:
     # float32 のまま累積和と合計を別々に取ると、丸め差で累積和の最後が合計に届かないことがある。
     # float64 で累積し、その最後を合計として使う
     cumulative = np.cumsum(magnitude.ravel()[order], dtype=np.float64)
-    reached = cumulative >= share * cumulative[-1] - _TOLERANCE
+    # 割合の境目でちょうど届くときの丸め差を許す。値の大きさによらないよう、合計に比例させる
+    reached = cumulative >= share * cumulative[-1] * (1 - _RELATIVE_TOLERANCE)
     count = int(np.argmax(reached)) + 1
     heads = change.shape[1] - 1
     positions = [np.unravel_index(index, change.shape) for index in order[:count]]
@@ -68,7 +69,20 @@ def combine(*groups: Sequence[Cell]) -> list[Cell]:
     return combined
 
 
+def check_name(name: str) -> str:
+    """name は移植したモデルの保存先の 1 つのディレクトリ名になるので、区切りのない名前に限る。
+
+    `module_swap/cells.py` の `check_name` と同じ条件にする。
+    """
+    if name in ("", ".", "..") or "/" in name or "\\" in name:
+        raise ValueError(
+            f"name {name!r} は使えません。区切り (/) を含まない 1 つの名前を指定してください。"
+        )
+    return name
+
+
 def write_config(path: Path, name: str, cells: Sequence[Cell]) -> None:
+    check_name(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         yaml.safe_dump({"name": name, "cells": list(cells)}, sort_keys=False, allow_unicode=True),

@@ -23,6 +23,7 @@ import numpy as np
 import yaml
 
 from analysis.module_response.configs import (
+    check_name,
     combine,
     pooled_change,
     random_like,
@@ -50,6 +51,10 @@ def main() -> None:
         if len(args.combine) < 3:
             parser.error("--combine には、名前と 2 つ以上の設定ファイルを指定してください。")
         name, *paths = args.combine
+        try:
+            check_name(name)
+        except ValueError as error:
+            parser.error(str(error))
         cells = combine(
             *(yaml.safe_load(Path(p).read_text(encoding="utf-8"))["cells"] for p in paths)
         )

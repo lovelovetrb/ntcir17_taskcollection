@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from analysis.module_response.configs import (
+    check_name,
     combine,
     pooled_change,
     random_like,
@@ -101,3 +102,16 @@ def test_full_share_chooses_every_cell_even_with_float32_input() -> None:
     cells = select_by_share(change, 1.0)
 
     assert len(cells) == change.size
+
+
+def test_selection_does_not_depend_on_the_scale_of_the_change() -> None:
+    """値をそろって何倍しても、同じセルが選ばれる。"""
+    for scale in (1e-12, 1.0, 1e6):
+        assert select_by_share(CHANGE * scale, 0.85) == select_by_share(CHANGE, 0.85)
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "group/run", "group\\run", "/tmp/run"])
+def test_config_name_must_be_a_single_name(name: str) -> None:
+    """移植側 (module_swap) で読めない名前の設定ファイルは作らない。"""
+    with pytest.raises(ValueError):
+        check_name(name)
