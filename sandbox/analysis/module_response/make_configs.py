@@ -23,7 +23,6 @@ import numpy as np
 import yaml
 
 from analysis.module_response.configs import (
-    check_name,
     combine,
     pooled_change,
     random_like,
@@ -31,6 +30,7 @@ from analysis.module_response.configs import (
     write_config,
 )
 from analysis.module_response.measure import RESPONSES
+from analysis.module_swap.cells import check_name
 
 CONFIGS = Path(__file__).parent / "configs"
 GROUPS = {

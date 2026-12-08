@@ -9,7 +9,6 @@ import pytest
 import yaml
 
 from analysis.module_response.configs import (
-    check_name,
     combine,
     pooled_change,
     random_like,
@@ -111,7 +110,7 @@ def test_selection_does_not_depend_on_the_scale_of_the_change() -> None:
 
 
 @pytest.mark.parametrize("name", ["", ".", "..", "group/run", "group\\run", "/tmp/run"])
-def test_config_name_must_be_a_single_name(name: str) -> None:
+def test_config_name_must_be_a_single_name(tmp_path: Path, name: str) -> None:
     """移植側 (module_swap) で読めない名前の設定ファイルは作らない。"""
     with pytest.raises(ValueError):
-        check_name(name)
+        write_config(tmp_path / "config.yaml", name, [])

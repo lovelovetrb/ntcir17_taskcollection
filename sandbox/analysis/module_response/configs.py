@@ -13,6 +13,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from analysis.module_swap.cells import check_name
+
 Cell = dict[str, int | str]
 
 _RELATIVE_TOLERANCE = 1e-9
@@ -67,18 +69,6 @@ def combine(*groups: Sequence[Cell]) -> list[Cell]:
             if cell not in combined:
                 combined.append(cell)
     return combined
-
-
-def check_name(name: str) -> str:
-    """name は移植したモデルの保存先の 1 つのディレクトリ名になるので、区切りのない名前に限る。
-
-    `module_swap/cells.py` の `check_name` と同じ条件にする。
-    """
-    if name in ("", ".", "..") or "/" in name or "\\" in name:
-        raise ValueError(
-            f"name {name!r} は使えません。区切り (/) を含まない 1 つの名前を指定してください。"
-        )
-    return name
 
 
 def write_config(path: Path, name: str, cells: Sequence[Cell]) -> None:
