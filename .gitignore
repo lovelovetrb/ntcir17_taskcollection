@@ -20,6 +20,7 @@ outputs/
 logs/
 *.jsonl
 *.npy
+*.npz
 *.pkl
 *.res
 *.res.gz
