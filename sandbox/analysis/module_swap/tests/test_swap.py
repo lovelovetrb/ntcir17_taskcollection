@@ -30,7 +30,8 @@ def tiny_model(seed: int) -> XLMRobertaModel:
     )
     model = XLMRobertaModel(config)
     # 初期化ではバイアスが 0、LayerNorm が重み 1・バイアス 0 にそろうので、シードを変えても
-    # 生と DPR で同じ値になる。移植の漏れや誤りを見分けられるよう、すべてのパラメータを乱数で埋め直す
+    # 生と DPR で同じ値になる。移植の漏れや誤りを見分けられるよう、すべてのパラメータを
+    # 乱数で埋め直す
     with torch.no_grad():
         for parameter in model.parameters():
             parameter.normal_()
