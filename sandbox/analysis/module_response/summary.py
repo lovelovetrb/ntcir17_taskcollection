@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 
@@ -18,7 +19,9 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.colors import TwoSlopeNorm
+from matplotlib.image import AxesImage
 
 from analysis.module_response.build_pairs import FILE_NAMES, positive_int
 from analysis.module_response.measure import RESPONSES
@@ -42,33 +45,30 @@ def cell_labels(cells: int) -> list[str]:
     return [f"H{head}" for head in range(1, cells)] + ["FFN"]
 
 
+def draw_cell_map(axis: Axes, values: np.ndarray, **imshow: Any) -> AxesImage:
+    """[層, セル] の値を、縦に層 (下が 1)、横に H1〜H16 と FFN を並べて塗る。"""
+    layers, cells = values.shape
+    image = axis.imshow(values, aspect="auto", origin="lower", **imshow)
+    axis.set_xticks(range(cells), cell_labels(cells), fontsize=7, rotation=90)
+    axis.set_yticks(range(layers), [str(layer) for layer in range(1, layers + 1)], fontsize=7)
+    axis.set_ylabel("層", fontsize=9)
+    return image
+
+
 def plot_group(
     raw: np.ndarray, dpr: np.ndarray, change: np.ndarray, title: str, path: Path
 ) -> None:
-    layers, cells = raw.shape
     figure, axes = plt.subplots(1, 3, figsize=(17, 7.2))
     low = np.log10(min(raw.min(), dpr.min()))
     high = np.log10(max(raw.max(), dpr.max()))
     for axis, values, name in ((axes[0], raw, "生"), (axes[1], dpr, "DPR")):
-        image = axis.imshow(
-            np.log10(values), aspect="auto", cmap="Blues", vmin=low, vmax=high, origin="lower"
-        )
+        image = draw_cell_map(axis, np.log10(values), cmap="Blues", vmin=low, vmax=high)
         axis.set_title(f"{name}: Δ の中央値 (log10)", loc="left", fontsize=11)
         figure.colorbar(image, ax=axis, fraction=0.04)
     limit = float(np.abs(change).max())
-    image = axes[2].imshow(
-        change,
-        aspect="auto",
-        cmap="RdBu_r",
-        norm=TwoSlopeNorm(0.0, -limit, limit),
-        origin="lower",
-    )
+    image = draw_cell_map(axes[2], change, cmap="RdBu_r", norm=TwoSlopeNorm(0.0, -limit, limit))
     axes[2].set_title("FT による変化: Δ_DPR - Δ_生 の中央値", loc="left", fontsize=11)
     figure.colorbar(image, ax=axes[2], fraction=0.04)
-    for axis in axes:
-        axis.set_xticks(range(cells), cell_labels(cells), fontsize=7, rotation=90)
-        axis.set_yticks(range(layers), [str(layer) for layer in range(1, layers + 1)], fontsize=7)
-        axis.set_ylabel("層", fontsize=9)
     figure.suptitle(title, fontsize=12)
     figure.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
