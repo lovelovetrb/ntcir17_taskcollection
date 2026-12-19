@@ -1,4 +1,4 @@
-name: proper-noun_p50_random
+name: conjunction_p25_random-s0
 cells:
 - layer: 13
   module: head
@@ -25,40 +25,20 @@ cells:
   module: head
   head: 12
 - layer: 16
-  module: head
-  head: 5
+  module: ffn
 - layer: 12
-  module: head
-  head: 8
+  module: ffn
 - layer: 19
-  module: head
-  head: 11
+  module: ffn
 - layer: 7
-  module: head
-  head: 16
+  module: ffn
 - layer: 17
-  module: head
-  head: 3
+  module: ffn
 - layer: 5
-  module: head
-  head: 8
+  module: ffn
 - layer: 10
-  module: head
-  head: 1
+  module: ffn
+- layer: 22
+  module: ffn
 - layer: 4
-  module: head
-  head: 1
-- layer: 20
-  module: head
-  head: 13
-- layer: 9
-  module: head
-  head: 1
-- layer: 18
-  module: head
-  head: 1
-- layer: 23
-  module: head
-  head: 10
-- layer: 20
   module: ffn

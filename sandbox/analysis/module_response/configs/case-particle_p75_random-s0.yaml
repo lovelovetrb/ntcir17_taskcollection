@@ -1,4 +1,4 @@
-name: case-particle_p75_random
+name: case-particle_p75_random-s0
 cells:
 - layer: 13
   module: head
