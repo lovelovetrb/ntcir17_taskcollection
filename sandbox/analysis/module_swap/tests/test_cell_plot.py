@@ -12,6 +12,7 @@ from analysis.module_swap.cell_plot import (
     CHOSEN,
     PERCENTILES,
     RANDOM,
+    GroupScores,
     layer_table,
     read_grids,
     read_group,
@@ -43,53 +44,72 @@ def _write_summary(root: Path, run_name: str, score: float) -> None:
     (directory / SUMMARY_FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def test_read_group_reads_each_setting_from_its_own_run(tmp_path: Path) -> None:
-    """設定と対照ごとに違う値を置き、取り違えずに読めることを見る。"""
-    scores = {}
+def test_read_group_reads_the_chosen_cells_and_each_seed_from_its_own_run(
+    tmp_path: Path,
+) -> None:
+    """設定とシードごとに違う値を置き、取り違えずに読めることを見る。"""
+    seeds = (0, 3)
     for index, percentile in enumerate(PERCENTILES):
-        for offset, (kind, suffix) in enumerate(((CHOSEN, ""), (RANDOM, "_random-s0"))):
-            score = 0.1 * (index + 1) + 0.01 * offset
-            _write_summary(tmp_path, f"conjunction_{percentile}{suffix}", score)
-            scores[(percentile, kind)] = score
+        _write_summary(tmp_path, f"conjunction_{percentile}", 0.1 * (index + 1))
+        for seed in seeds:
+            _write_summary(
+                tmp_path,
+                f"conjunction_{percentile}_random-s{seed}",
+                0.1 * (index + 1) + 0.01 * seed,
+            )
 
-    group = read_group(tmp_path, MODEL, "conjunction")
+    group = read_group(tmp_path, MODEL, "conjunction", seeds)
 
-    assert set(group) == set(scores)
-    assert group[("p50", RANDOM)] == {
-        0: scores[("p50", RANDOM)],
-        24: scores[("p50", RANDOM)] + 0.024,
-    }
+    assert set(group.chosen) == set(group.random) == set(PERCENTILES)
+    assert group.chosen["p50"] == {0: 0.2, 24: 0.2 + 0.024}
+    assert set(group.random["p50"]) == set(seeds)
+    assert group.random["p50"][3] == {0: 0.2 + 0.03, 24: 0.2 + 0.03 + 0.024}
 
 
-def _group(base: float) -> dict[tuple[str, str], dict[int, float]]:
+def _group(chosen: float, random: tuple[float, ...]) -> GroupScores:
     """層 0 と層 24 で値を変え、どちらの層を表に出したか見分けられるようにする。"""
-    return {
-        (percentile, kind): {0: 0.9, 24: base + 0.1 * index + (0.01 if kind == RANDOM else 0)}
-        for index, percentile in enumerate(PERCENTILES)
-        for kind in (CHOSEN, RANDOM)
-    }
+    return GroupScores(
+        chosen={percentile: {0: 0.9, 24: chosen} for percentile in PERCENTILES},
+        random={
+            percentile: {seed: {0: 0.9, 24: score} for seed, score in enumerate(random)}
+            for percentile in PERCENTILES
+        },
+    )
+
+
+def _rows(table: str) -> list[list[str]]:
+    return [
+        [cell.strip() for cell in line.split("|")[1:-1]]
+        for line in table.splitlines()
+        if line.startswith("| ") and line.split("|")[2].strip() in PERCENTILES
+    ]
 
 
 def test_layer_table_keeps_the_given_group_order_and_shows_layer_24() -> None:
-    groups = {"proper-noun": _group(0.0), "conjunction": _group(0.5)}
+    groups = {
+        "proper-noun": _group(0.1, (0.2, 0.3, 0.4)),
+        "conjunction": _group(0.5, (0.4, 0.6, 0.7)),
+    }
 
-    lines = layer_table(groups, raw={0: 0.9, 24: 0.0012}, dpr={0: 0.9, 24: 0.3403}).splitlines()
+    table = layer_table(groups, raw={0: 0.9, 24: 0.0012}, dpr={0: 0.9, 24: 0.3403})
 
-    rows = [
-        line
-        for line in lines
-        if line.startswith("| ") and line.split("|")[2].strip() in PERCENTILES
+    assert [row[:2] for row in _rows(table)] == [
+        ["proper-noun", "p25"],
+        ["proper-noun", "p50"],
+        ["proper-noun", "p75"],
+        ["conjunction", "p25"],
+        ["conjunction", "p50"],
+        ["conjunction", "p75"],
     ]
-    assert [tuple(cell.strip() for cell in row.split("|")[1:3]) for row in rows] == [
-        ("proper-noun", "p25"),
-        ("proper-noun", "p50"),
-        ("proper-noun", "p75"),
-        ("conjunction", "p25"),
-        ("conjunction", "p50"),
-        ("conjunction", "p75"),
-    ]
-    assert rows[4] == "| conjunction | p50 | 0.6000 | 0.6100 |"
-    assert "生: 0.0012 / DPR: 0.3403" in lines
+    assert "生: 0.0012 / DPR: 0.3403" in table.splitlines()
+
+
+def test_layer_table_shows_the_median_range_and_count_of_random_seeds_above_the_chosen() -> None:
+    table = layer_table(
+        {"conjunction": _group(0.5, (0.7, 0.4, 0.6, 0.3))}, raw={24: 0.0}, dpr={24: 0.0}
+    )
+
+    assert _rows(table)[0] == ["conjunction", "p25", "0.5000", "0.5000", "0.3000〜0.7000", "2/4"]
 
 
 def test_read_grids_places_each_config_at_one_based_positions_with_ffn_last(
@@ -106,10 +126,10 @@ def test_read_grids_places_each_config_at_one_based_positions_with_ffn_last(
         ("p75", RANDOM): ({"layer": 2, "module": "head", "head": 1}, (1, 0)),
     }
     for (percentile, kind), (cell, _) in cells.items():
-        name = f"conjunction_{percentile}{'_random-s0' if kind == RANDOM else ''}"
+        name = f"conjunction_{percentile}{'_random-s2' if kind == RANDOM else ''}"
         write_config(tmp_path / f"{name}.yaml", name, [cell])
 
-    grids = read_grids(tmp_path, "conjunction", layers=layers, heads=heads)
+    grids = read_grids(tmp_path, "conjunction", seed=2, layers=layers, heads=heads)
 
     assert set(grids) == set(cells)
     for key, (_, position) in cells.items():
