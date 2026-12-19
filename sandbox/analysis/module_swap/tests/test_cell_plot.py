@@ -5,7 +5,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from analysis.module_swap.cell_plot import CHOSEN, PERCENTILES, RANDOM, layer_table, read_group
+import numpy as np
+
+from analysis.module_response.configs import write_config
+from analysis.module_swap.cell_plot import (
+    CHOSEN,
+    PERCENTILES,
+    RANDOM,
+    layer_table,
+    read_grids,
+    read_group,
+)
 from hidden_subspace.experiment.writer import SUMMARY_FILE, results_dir
 
 MODEL = "FacebookAI/xlm-roberta-large"
@@ -80,3 +90,29 @@ def test_layer_table_keeps_the_given_group_order_and_shows_layer_24() -> None:
     ]
     assert rows[4] == "| conjunction | p50 | 0.6000 | 0.6100 |"
     assert "生: 0.0012 / DPR: 0.3403" in lines
+
+
+def test_read_grids_places_each_config_at_one_based_positions_with_ffn_last(
+    tmp_path: Path,
+) -> None:
+    """設定と対照ごとに違うセルを 1 つずつ置き、取り違えずに 1 始まりの位置へ塗れるかを見る。"""
+    layers, heads = 3, 2
+    cells = {
+        ("p25", CHOSEN): ({"layer": 1, "module": "head", "head": 1}, (0, 0)),
+        ("p25", RANDOM): ({"layer": 1, "module": "ffn"}, (0, 2)),
+        ("p50", CHOSEN): ({"layer": 2, "module": "head", "head": 2}, (1, 1)),
+        ("p50", RANDOM): ({"layer": 3, "module": "head", "head": 1}, (2, 0)),
+        ("p75", CHOSEN): ({"layer": 3, "module": "ffn"}, (2, 2)),
+        ("p75", RANDOM): ({"layer": 2, "module": "head", "head": 1}, (1, 0)),
+    }
+    for (percentile, kind), (cell, _) in cells.items():
+        name = f"conjunction_{percentile}{'_random' if kind == RANDOM else ''}"
+        write_config(tmp_path / f"{name}.yaml", name, [cell])
+
+    grids = read_grids(tmp_path, "conjunction", layers=layers, heads=heads)
+
+    assert set(grids) == set(cells)
+    for key, (_, position) in cells.items():
+        expected = np.zeros((layers, heads + 1))
+        expected[position] = 1
+        np.testing.assert_array_equal(grids[key], expected)
