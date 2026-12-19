@@ -1,0 +1,23 @@
+name: proper-noun_p25_random-s2
+cells:
+- layer: 2
+  module: head
+  head: 13
+- layer: 3
+  module: head
+  head: 15
+- layer: 3
+  module: head
+  head: 12
+- layer: 12
+  module: head
+  head: 9
+- layer: 6
+  module: head
+  head: 7
+- layer: 24
+  module: head
+  head: 9
+- layer: 22
+  module: head
+  head: 7
