@@ -1,4 +1,4 @@
-name: conjunction_p25_random
+name: case-particle_p25_random-s0
 cells:
 - layer: 13
   module: head
@@ -25,20 +25,35 @@ cells:
   module: head
   head: 12
 - layer: 16
-  module: ffn
+  module: head
+  head: 5
 - layer: 12
-  module: ffn
+  module: head
+  head: 8
 - layer: 19
-  module: ffn
+  module: head
+  head: 11
 - layer: 7
-  module: ffn
+  module: head
+  head: 16
 - layer: 17
-  module: ffn
+  module: head
+  head: 3
 - layer: 5
-  module: ffn
+  module: head
+  head: 8
 - layer: 10
-  module: ffn
-- layer: 22
-  module: ffn
+  module: head
+  head: 1
 - layer: 4
+  module: head
+  head: 1
+- layer: 20
+  module: head
+  head: 13
+- layer: 9
+  module: ffn
+- layer: 18
+  module: ffn
+- layer: 23
   module: ffn

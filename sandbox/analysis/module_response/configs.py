@@ -61,6 +61,10 @@ def random_like(chosen: Sequence[Cell], *, layers: int, heads: int, seed: int) -
     ]
 
 
+def random_name(group: str, share: int, seed: int) -> str:
+    return f"{group}_p{share}_random-s{seed}"
+
+
 def combine(*groups: Sequence[Cell]) -> list[Cell]:
     """複数のセルの並びを合わせる。重なったセルは最初に出た 1 つだけ残す。"""
     combined: list[Cell] = []

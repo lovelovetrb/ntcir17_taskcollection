@@ -47,7 +47,7 @@ def test_read_group_reads_each_setting_from_its_own_run(tmp_path: Path) -> None:
     """設定と対照ごとに違う値を置き、取り違えずに読めることを見る。"""
     scores = {}
     for index, percentile in enumerate(PERCENTILES):
-        for offset, (kind, suffix) in enumerate(((CHOSEN, ""), (RANDOM, "_random"))):
+        for offset, (kind, suffix) in enumerate(((CHOSEN, ""), (RANDOM, "_random-s0"))):
             score = 0.1 * (index + 1) + 0.01 * offset
             _write_summary(tmp_path, f"conjunction_{percentile}{suffix}", score)
             scores[(percentile, kind)] = score
@@ -106,7 +106,7 @@ def test_read_grids_places_each_config_at_one_based_positions_with_ffn_last(
         ("p75", RANDOM): ({"layer": 2, "module": "head", "head": 1}, (1, 0)),
     }
     for (percentile, kind), (cell, _) in cells.items():
-        name = f"conjunction_{percentile}{'_random' if kind == RANDOM else ''}"
+        name = f"conjunction_{percentile}{'_random-s0' if kind == RANDOM else ''}"
         write_config(tmp_path / f"{name}.yaml", name, [cell])
 
     grids = read_grids(tmp_path, "conjunction", layers=layers, heads=heads)

@@ -12,6 +12,7 @@ from analysis.module_response.configs import (
     combine,
     pooled_change,
     random_like,
+    random_name,
     select_by_share,
     write_config,
 )
@@ -114,3 +115,12 @@ def test_config_name_must_be_a_single_name(tmp_path: Path, name: str) -> None:
     """移植側 (module_swap) で読めない名前の設定ファイルは作らない。"""
     with pytest.raises(ValueError):
         write_config(tmp_path / "config.yaml", name, [])
+
+
+@pytest.mark.parametrize("seed", [0, 3])
+def test_random_name_carries_the_seed(seed: int) -> None:
+    assert random_name("conjunction", 25, seed) == f"conjunction_p25_random-s{seed}"
+
+
+def test_random_names_differ_by_seed() -> None:
+    assert random_name("conjunction", 25, 1) != random_name("conjunction", 25, 2)
