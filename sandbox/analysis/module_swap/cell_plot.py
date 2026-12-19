@@ -157,6 +157,8 @@ def plot_group(
             )
             heads, ffns = int(grid[:, :-1].sum()), int(grid[:, -1].sum())
             axis.set_title(f"{percentile} {kind}: ヘッド {heads}・FFN {ffns}", fontsize=10)
+    # sharey は共有先の p25 の範囲を写すだけなので、共有した全系列から範囲を取り直す
+    axes[0, 0].autoscale_view(scalex=False)
     axes[0, 0].set_ylabel("nDCG@1000 (コサイン、標準化なし)", fontsize=9, color=TEXT)
     axes[0, 0].legend(frameon=False, fontsize=8, loc="upper left")
     figure.suptitle(title, fontsize=11, color=TEXT)
