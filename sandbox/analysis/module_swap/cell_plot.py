@@ -1,4 +1,5 @@
-"""品詞ごとに、反応の変わったセルを移植したモデルの層ごとの nDCG@1000 を図と表にする (ADR-0045)。
+"""品詞ごとに、反応の変わったセルを移植したモデルの層ごとの nDCG@1000 と、移植したセルを図にし、
+24 層目の表を書く (ADR-0045)。
 
     PYTHONPATH=sandbox uv run python -m analysis.module_swap.cell_plot --collection ntcir2 \
         --model FacebookAI/xlm-roberta-large \
@@ -13,7 +14,13 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import ListedColormap
+from transformers import AutoConfig
 
+from analysis.module_response.make_configs import CONFIGS
+from analysis.module_response.summary import draw_cell_map
+from analysis.module_swap.cells import check_cells, load_config
 from analysis.module_swap.plot import GRID, TEXT
 from analysis.module_swap.ratios import OUTPUT_ROOT, read_scores
 from analysis.module_swap.swap import METHOD
@@ -28,6 +35,7 @@ TABLE_LAYER = 24
 COLORS = {CHOSEN: "#257de0", RANDOM: "#f47230"}
 REFERENCE = "#9a9a9a"
 GROUP_LABELS = {"case-particle": "格助詞", "conjunction": "接続詞", "proper-noun": "固有名詞"}
+UNSELECTED = "#f2f2f2"
 
 GroupScores = dict[tuple[str, str], dict[int, float]]
 
@@ -60,17 +68,49 @@ def layer_table(
     return "\n".join(lines)
 
 
+def cell_grid(path: Path, *, layers: int, heads: int) -> np.ndarray:
+    """設定ファイルのセルを 1 にした [層, セル]。列は H1〜H<heads> と FFN。"""
+    cells = load_config(path)[1]
+    check_cells(cells, layers=layers, heads=heads)
+    grid = np.zeros((layers, heads + 1))
+    for cell in cells:
+        if cell.module == "ffn":
+            grid[cell.layer - 1, heads] = 1
+        else:
+            assert cell.head is not None
+            grid[cell.layer - 1, cell.head - 1] = 1
+    return grid
+
+
+def read_grids(
+    configs: Path, group: str, *, layers: int, heads: int
+) -> dict[tuple[str, str], np.ndarray]:
+    return {
+        (percentile, kind): cell_grid(
+            configs / f"{group}_{percentile}{suffix}.yaml", layers=layers, heads=heads
+        )
+        for percentile in PERCENTILES
+        for kind, suffix in _SUFFIXES.items()
+    }
+
+
 def plot_group(
     scores: GroupScores,
+    grids: Mapping[tuple[str, str], np.ndarray],
     raw: Mapping[int, float],
     dpr: Mapping[int, float],
     title: str,
     path: Path,
 ) -> None:
-    """設定ごとに 1 枚ずつ横に並べ、DPR (破線) と生のモデル (点線) を同じ枠に重ねる。"""
-    figure, axes = plt.subplots(1, len(PERCENTILES), figsize=(13, 4), sharey=True)
+    """1 段目は設定ごとの層ごとのスコアで、DPR (破線) と生のモデル (点線) を重ねる。
+    2 段目は選んだセル、3 段目はランダムに選んだセルを、差分のヒートマップと同じ並びで塗る。
+    """
+    figure, axes = plt.subplots(
+        3, len(PERCENTILES), figsize=(13, 15), gridspec_kw={"height_ratios": [1, 1.6, 1.6]}
+    )
     layers = sorted(raw)
-    for axis, percentile in zip(axes, PERCENTILES, strict=True):
+    for column, percentile in enumerate(PERCENTILES):
+        axis = axes[0, column]
         for label, reference, style in (("DPR", dpr, "--"), ("生", raw, ":")):
             axis.plot(
                 layers,
@@ -104,10 +144,23 @@ def plot_group(
         axis.set_xticks(range(0, layers[-1] + 1, 4))
         axis.tick_params(colors=TEXT, labelsize=8)
         axis.grid(axis="y", color=GRID, linewidth=0.8)
+        if column:
+            axis.sharey(axes[0, 0])
         for side in ("top", "right"):
             axis.spines[side].set_visible(False)
-    axes[0].set_ylabel("nDCG@1000 (コサイン、標準化なし)", fontsize=9, color=TEXT)
-    axes[0].legend(frameon=False, fontsize=8, loc="upper left")
+
+        for row, kind in ((1, CHOSEN), (2, RANDOM)):
+            grid = grids[(percentile, kind)]
+            axis = axes[row, column]
+            draw_cell_map(
+                axis, grid, cmap=ListedColormap([UNSELECTED, COLORS[kind]]), vmin=0, vmax=1
+            )
+            heads, ffns = int(grid[:, :-1].sum()), int(grid[:, -1].sum())
+            axis.set_title(f"{percentile} {kind}: ヘッド {heads}・FFN {ffns}", fontsize=10)
+    # sharey は共有先の p25 の範囲を写すだけなので、共有した全系列から範囲を取り直す
+    axes[0, 0].autoscale_view(scalex=False)
+    axes[0, 0].set_ylabel("nDCG@1000 (コサイン、標準化なし)", fontsize=9, color=TEXT)
+    axes[0, 0].legend(frameon=False, fontsize=8, loc="upper left")
     figure.suptitle(title, fontsize=11, color=TEXT)
     figure.tight_layout()
     figure.savefig(path, dpi=200)
@@ -121,6 +174,7 @@ def main() -> None:
     parser.add_argument("--dpr-run-name", required=True)
     parser.add_argument("--group", required=True, nargs="+")
     parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--configs", type=Path, default=CONFIGS)
     args = parser.parse_args()
 
     root = args.results / args.collection
@@ -133,12 +187,19 @@ def main() -> None:
     output = OUTPUT_ROOT / args.collection / "cell-swap"
     output.mkdir(parents=True, exist_ok=True)
     (output / "layer24.md").write_text(table + "\n", encoding="utf-8")
+    model_config = AutoConfig.from_pretrained(args.model)
     for group, scores in groups.items():
+        grids = read_grids(
+            args.configs,
+            group,
+            layers=model_config.num_hidden_layers,
+            heads=model_config.num_attention_heads,
+        )
         collection = f"NTCIR-{args.collection.removeprefix('ntcir')}"
         label = GROUP_LABELS.get(group, group)
         title = f"{collection}: {label}で反応の変わったセルを DPR から移植したモデル (ADR-0045)"
         path = output / f"{group}.png"
-        plot_group(scores, raw, dpr, title, path)
+        plot_group(scores, grids, raw, dpr, title, path)
         print(path)
 
 
