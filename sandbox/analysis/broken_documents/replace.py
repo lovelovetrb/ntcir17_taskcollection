@@ -15,6 +15,7 @@ import json
 import os
 import random
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import asdict
 from multiprocessing import Pool
 from pathlib import Path
@@ -62,11 +63,12 @@ def replace_document(
     tagger: Any,
     tokenizer: Any,
     seed: int,
+    operations: Sequence[str] = OPERATIONS,
 ) -> dict[Condition, list[Replacement]]:
     limit = visible_end(text, tokenizer)
     sites = [site for site in find_sites(text, tagger) if site.end <= limit]
     replaced = {}
-    for operation in OPERATIONS:
+    for operation in operations:
         for condition, count in LIMITS.items():
             found = replace_words(
                 text,
@@ -86,11 +88,12 @@ _vocabulary: Vocabulary = {}
 _tagger: Any = None
 _tokenizer: Any = None
 _seed = 0
+_operations: Sequence[str] = OPERATIONS
 
 
-def _start_worker(vocabulary: Vocabulary, model: str, seed: int) -> None:
-    global _vocabulary, _tagger, _tokenizer, _seed
-    _vocabulary, _seed = vocabulary, seed
+def _start_worker(vocabulary: Vocabulary, model: str, seed: int, operations: Sequence[str]) -> None:
+    global _vocabulary, _tagger, _tokenizer, _seed, _operations
+    _vocabulary, _seed, _operations = vocabulary, seed, operations
     _tagger = new_tagger()
     _tokenizer = AutoTokenizer.from_pretrained(model)
 
@@ -98,7 +101,9 @@ def _start_worker(vocabulary: Vocabulary, model: str, seed: int) -> None:
 def _replace(document: tuple[str, str]) -> dict[Condition, tuple[int, str]]:
     """条件ごとの、置き換えた語の数と出力の行を返す。"""
     document_id, text = document
-    replaced = replace_document(document_id, text, _vocabulary, _tagger, _tokenizer, _seed)
+    replaced = replace_document(
+        document_id, text, _vocabulary, _tagger, _tokenizer, _seed, _operations
+    )
     lines = {}
     for condition, found in replaced.items():
         record = {"document_id": document_id, "replacements": [asdict(r) for r in found]}
@@ -119,6 +124,7 @@ def main() -> None:
     parser.add_argument("--model", default="FacebookAI/xlm-roberta-large")
     parser.add_argument("--workers", type=int, default=32)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--operations", nargs="+", choices=OPERATIONS, default=OPERATIONS)
     args = parser.parse_args()
 
     if not args.vocabulary.exists():
@@ -131,11 +137,13 @@ def main() -> None:
     documents = [(d.document_id, document_text(d)) for d in collection.documents]
     output = args.output / args.collection
     output.mkdir(parents=True, exist_ok=True)
-    conditions = [(operation, condition) for operation in OPERATIONS for condition in LIMITS]
+    conditions = [(operation, condition) for operation in args.operations for condition in LIMITS]
     temporary = {(op, c): output / f"{FILE_NAMES[op]}-{c}.tmp" for op, c in conditions}
     files = {condition: path.open("w", encoding="utf-8") for condition, path in temporary.items()}
     changed, words = Counter[Condition](), Counter[Condition]()
-    with Pool(args.workers, _start_worker, (vocabulary, args.model, args.seed)) as pool:
+    with Pool(
+        args.workers, _start_worker, (vocabulary, args.model, args.seed, args.operations)
+    ) as pool:
         for lines in pool.imap(_replace, documents, chunksize=100):
             for condition, (count, line) in lines.items():
                 files[condition].write(line)

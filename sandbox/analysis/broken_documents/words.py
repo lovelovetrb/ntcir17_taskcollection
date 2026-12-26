@@ -4,13 +4,14 @@
 
 - 固有名詞: 人名・地名・固有名詞一般の細分類
 - 動詞: 自身の活用形 (音便の種類まで)
-- 助動詞: 直前の語の活用形と、自身の活用形の組
+- 助動詞: 直前の語の活用形と、自身の活用形の組。`AUXILIARIES` の語の、ひらがなの形に限る
 - 残りの品詞: 型は 1 つで、置き換え先も `FIXED_WORDS` の語に限る
 """
 
 from __future__ import annotations
 
 import random
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -35,7 +36,25 @@ FIXED_WORDS = {
     "接続助詞": ("が", "と", "ば", "ながら", "つつ", "から", "けれど", "し"),
     "連体詞": ("この", "その", "あの", "どの", "こんな", "そんな", "どんな"),
 }
+AUXILIARIES = {
+    "だ",
+    "です",
+    "ます",
+    "た",
+    "ない",
+    "たい",
+    "らしい",
+    "べし",
+    "れる",
+    "られる",
+    "せる",
+    "させる",
+    "ず",
+    "まい",
+}
+"""語彙素で書く。「べき」は「べし」、「ぬ」「ん」は「ず」に含まれる。"""
 OPERATIONS = (*FIXED_WORDS, PROPER_NOUN, VERB, AUXILIARY)
+_HIRAGANA = re.compile("[ぁ-ゖ]+")
 _PROPER_NOUN_GROUPS = ("名詞: 人名", "名詞: 地名", "名詞: 固有名詞一般")
 
 
@@ -115,6 +134,8 @@ def _kind(
     if feature.pos1 == "動詞" and feature.pos2 == "一般":
         return VERB, form
     if feature.pos1 == "助動詞":
+        if feature.lemma not in AUXILIARIES or not _HIRAGANA.fullmatch(surface):
+            return None
         return AUXILIARY, f"{previous_form} {form}"
     for group in _PROPER_NOUN_GROUPS:
         if GROUPS[group](feature):

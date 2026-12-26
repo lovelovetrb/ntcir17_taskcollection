@@ -112,3 +112,8 @@ def test_apply_uses_the_positions_in_the_original_text() -> None:
     replacements = [Replacement(3, "は", "こそ"), Replacement(0, "雨", "大雪")]
 
     assert apply("雨と風は", replacements) == "大雪と風こそ"
+
+
+@pytest.mark.parametrize("text", ["僕ァ行くッス。", "我は行くなり。", "本を読んでる。"])
+def test_auxiliary_outside_the_list_is_not_used(text: str) -> None:
+    assert _sites(text, "助動詞") == []
