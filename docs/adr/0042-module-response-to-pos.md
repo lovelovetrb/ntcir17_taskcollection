@@ -1,7 +1,9 @@
 # ADR-0042: 品詞を 1 か所置き換えた文書で、FT 前後の各層の Attention ヘッドと FFN の反応の変化を測る
 
-- Status: **Superseded in part by [ADR-0043](0043-fixed-substitution-candidates.md)**
-  （置き換えの候補と、接続詞を文の頭に限ることを置き換える。以下の本文は決定当時の記録として残す）
+- Status: **Superseded in part by [ADR-0043](0043-fixed-substitution-candidates.md)、
+  [ADR-0047](0047-search-with-broken-documents.md)**
+  （ADR-0043 は置き換えの候補と接続詞を文の頭に限ることを、ADR-0047 は置き換えを 1 か所に限ることを置き換える。
+  以下の本文は決定当時の記録として残す）
 - Date: 2026-12-06
 
 ## 背景
