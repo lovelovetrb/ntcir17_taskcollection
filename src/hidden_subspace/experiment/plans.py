@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from itertools import combinations
 
+from hidden_subspace.corpus.text import TITLE, QueryField
 from hidden_subspace.experiment.runner import ConfigurationPlan
 from hidden_subspace.selection import SelectAll
 from hidden_subspace.vectors import SIMILARITIES
@@ -67,6 +68,16 @@ _BUILDERS: dict[str, PlanBuilder] = {
     "layer-combinations": partial(layer_combinations, normalize_layers=False),
     "layer-combinations-normalized": partial(layer_combinations, normalize_layers=True),
 }
+
+
+def recorded_name(experiment: str, query_field: QueryField, replacements: str | None) -> str:
+    """記録に書く実験の名前。題名のクエリで元の文書を探すときは、実験の名前のまま。"""
+    parts = [experiment]
+    if query_field != TITLE:
+        parts.append(query_field)
+    if replacements is not None:
+        parts.append(replacements)
+    return "-".join(parts)
 
 
 def plan_names() -> tuple[str, ...]:

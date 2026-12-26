@@ -25,6 +25,7 @@ from analysis.module_response.pairs import (
     is_garbled,
     is_sentence_start,
 )
+from hidden_subspace.corpus.replacements import Replacement, apply_replacements
 
 PROPER_NOUN = "固有名詞"
 VERB = "動詞"
@@ -78,15 +79,6 @@ class Site:
     @property
     def end(self) -> int:
         return self.start + len(self.word.surface)
-
-
-@dataclass(frozen=True)
-class Replacement:
-    """start は、置き換える前の文書での位置。"""
-
-    start: int
-    original: str
-    replacement: str
 
 
 Vocabulary = Mapping[tuple[str, str], Sequence[Word]]
@@ -184,18 +176,9 @@ def replace_words(
         ]
         for word in rng.sample(words, min(MAX_TRIES, len(words))):
             tried = [*done, Replacement(site.start, site.word.surface, word.surface)]
-            if count_tokens(apply(text, tried)) == length:
+            if count_tokens(apply_replacements(text, tried)) == length:
                 done = tried
                 break
         if limit is not None and len(done) == limit:
             break
     return sorted(done, key=lambda r: r.start)
-
-
-def apply(text: str, replacements: Iterable[Replacement]) -> str:
-    parts = []
-    position = 0
-    for r in sorted(replacements, key=lambda r: r.start):
-        parts += [text[position : r.start], r.replacement]
-        position = r.start + len(r.original)
-    return "".join([*parts, text[position:]])

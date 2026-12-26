@@ -1,7 +1,7 @@
 """文書集合の全文で、品詞ごとに語を置き換える (ADR-0047)。
 
 品詞と条件 (1 か所・すべて) ごとに、置き換える語の位置と置き換え先を
-`cache/word-swap/<collection>/<品詞>-<条件>.jsonl` へ書く。置き換えた本文は `words.apply` で作る。
+`cache/word-swap/<collection>/<品詞>-<条件>.jsonl` へ書く。
 置き換えられる語がない文書は書かない。先に `vocabulary.py` を回しておく。
 
     PYTHONPATH=sandbox uv run python -m analysis.broken_documents.replace \\
@@ -30,13 +30,13 @@ from analysis.broken_documents.words import (
     OPERATIONS,
     PROPER_NOUN,
     VERB,
-    Replacement,
     Vocabulary,
     find_sites,
     replace_words,
 )
 from analysis.module_response.pairs import new_tagger
 from hidden_subspace.collection import COLLECTION_NAMES, collection_paths, read_collection
+from hidden_subspace.corpus.replacements import Replacement
 from hidden_subspace.corpus.text import document_text
 
 OUTPUT = Path("cache/word-swap")

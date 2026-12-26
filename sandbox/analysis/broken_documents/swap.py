@@ -1,7 +1,7 @@
 """解析結果を使い、文書の中の 1 ペアを入れ替える (ADR-0047)。
 
-`parse.py` の出力を読み、入れ替える 2 語の位置を、操作ごとに
-`cache/syntax-swap/<collection>/<操作>.jsonl` へ書く。入れ替えた本文は `swap_text` で作る。
+`parse.py` の出力を読み、入れ替える 2 語を、操作ごとに
+`cache/syntax-swap/<collection>/<操作>.jsonl` へ書く。
 条件を満たすペアがない文書は書かない。
 
     PYTHONPATH=sandbox uv run python -m analysis.broken_documents.swap \\
@@ -17,6 +17,7 @@ import os
 import random
 from collections import Counter
 from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from itertools import combinations
 from multiprocessing import Pool
 from pathlib import Path
@@ -35,6 +36,7 @@ from analysis.broken_documents.syntax import (
     read_phrases,
 )
 from hidden_subspace.collection import COLLECTION_NAMES, collection_paths, read_collection
+from hidden_subspace.corpus.replacements import Replacement, apply_replacements
 from hidden_subspace.corpus.text import document_text
 from hidden_subspace.encoding.encoder import MAX_TOKENS
 
@@ -44,15 +46,12 @@ FILE_NAMES = {SUBJECT: "subject", PREDICATE: "predicate", COMPLEMENT: "complemen
 Pair = tuple[Candidate, Candidate]
 
 
-def swap_text(text: str, first: tuple[int, int], second: tuple[int, int]) -> str:
-    """`first` は `second` より前にある。"""
-    return (
-        text[: first[0]]
-        + text[slice(*second)]
-        + text[first[1] : second[0]]
-        + text[slice(*first)]
-        + text[second[1] :]
-    )
+def swap(text: str, pair: Pair) -> list[Replacement]:
+    words = [text[c.start : c.end] for c in pair]
+    return [
+        Replacement(c.start, word, other)
+        for c, word, other in zip(pair, words, reversed(words), strict=True)
+    ]
 
 
 def choose_pair(
@@ -72,7 +71,7 @@ def choose_pair(
     rng.shuffle(pairs)
     length = count_tokens(text) if pairs else 0
     for a, b in pairs:
-        if count_tokens(swap_text(text, (a.start, a.end), (b.start, b.end))) == length:
+        if count_tokens(apply_replacements(text, swap(text, (a, b)))) == length:
             return a, b
     return None
 
@@ -134,8 +133,7 @@ def _swap_shard(path: Path) -> tuple[int, dict[str, list[str]]]:
                 record = {
                     "document_id": document_id,
                     "kind": pair[0].kind,
-                    "words": [text[c.start : c.end] for c in pair],
-                    "spans": [[c.start, c.end] for c in pair],
+                    "replacements": [asdict(r) for r in swap(text, pair)],
                 }
                 lines[operation].append(json.dumps(record, ensure_ascii=False) + "\n")
     return count, lines
