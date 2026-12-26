@@ -1,7 +1,9 @@
 # ADR-0043: 置き換えの候補を、格助詞と接続詞は固定の 8 語にし、接続詞は文の頭のものに限る
 
-- Status: **Superseded in part by [ADR-0044](0044-noun-vocabulary-from-whole-collection.md)**
-  （名詞の語彙を数える文書と、使う文書の選び方を置き換える。以下の本文は決定当時の記録として残す）
+- Status: **Superseded in part by [ADR-0044](0044-noun-vocabulary-from-whole-collection.md)、
+  [ADR-0046](0046-sentence-start-with-periods.md)**
+  （ADR-0044 は名詞の語彙を数える文書と使う文書の選び方を、ADR-0046 は文の頭の判定を置き換える。
+  以下の本文は決定当時の記録として残す）
 - Date: 2026-12-06
 - ADR-0042 の「置き換え」を一部置き換える
 
