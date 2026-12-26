@@ -15,7 +15,8 @@ def test_document_text_joins_the_title_and_abstract() -> None:
 
 
 def test_query_text_uses_the_topic_title() -> None:
-    """ADR-0011 に従い、クエリはトピックの題名。説明文は使わない。"""
+    """ADR-0011 に従い、指定しなければトピックの題名を使う。"""
     topic = Topic(topic_id="0001", title="ロボット", description="自律移動ロボットについて")
 
     assert query_text(topic) == "ロボット"
+    assert query_text(topic, "description") == "自律移動ロボットについて"
