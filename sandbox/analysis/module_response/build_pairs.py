@@ -61,7 +61,7 @@ def _count_chunk(texts: list[str]) -> dict[str, Counter[str]]:
     return count_vocabulary(texts, _tagger)
 
 
-def _chunks(collection: Path) -> Iterator[list[str]]:
+def chunks(collection: Path) -> Iterator[list[str]]:
     chunk: list[str] = []
     with collection.open(encoding="utf-8") as lines:
         for line in lines:
@@ -81,7 +81,7 @@ def collection_vocabulary(collection: Path, workers: int) -> dict[str, Counter[s
     """
     totals: dict[str, Counter[str]] = {}
     with Pool(workers) as pool:
-        for counts in pool.imap(_count_chunk, _chunks(collection)):
+        for counts in pool.imap(_count_chunk, chunks(collection)):
             for group, counter in counts.items():
                 totals.setdefault(group, Counter()).update(counter)
     return totals
