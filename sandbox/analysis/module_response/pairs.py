@@ -4,8 +4,8 @@
 トークン数が等しくなるまで最大 `MAX_TRIES` 回試す。
 
 - 格助詞は `CASE_PARTICLES` の 8 語だけを扱う。名詞と名詞をつなぐ「の」は含めない
-- 接続詞は `CONJUNCTIONS` の 8 語だけを扱い、文と文をつなぐ役割を見るため、文の頭 (直前が「。」)
-  にあるものだけを選ぶ
+- 接続詞は `CONJUNCTIONS` の 8 語だけを扱い、文と文をつなぐ役割を見るため、文の頭にある
+  ものだけを選ぶ (ADR-0046)
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from typing import Any
 import unidic_lite
 
 MAX_TRIES = 10
-SENTENCE_END = "。"
 CASE_PARTICLES = ("が", "を", "に", "で", "と", "へ", "から", "より")
 CONJUNCTIONS = ("しかし", "また", "ただし", "そして", "さらに", "一方", "あるいは", "ただ")
+_SENTENCE_END = re.compile(r"(?:[。．]|[ぁ-ゖァ-ヺー一-鿿々〆)\]）］」』】〕》〉]\.)$")  # noqa: RUF001
 _GARBLED = re.compile("[\u00c0-\u00ff\ufffd]")
 
 Feature = Any
@@ -50,8 +50,7 @@ def is_garbled(text: str) -> bool:
 
 def is_sentence_start(text: str, start: int) -> bool:
     """`start` の直前 (空白を除く) が文の終わりか。文書の頭は含めない。"""
-    before = text[:start].rstrip()
-    return before.endswith(SENTENCE_END)
+    return _SENTENCE_END.search(text[:start].rstrip()[-2:]) is not None
 
 
 def is_candidate(group: str, surface: str, feature: Feature, text: str, start: int) -> bool:
