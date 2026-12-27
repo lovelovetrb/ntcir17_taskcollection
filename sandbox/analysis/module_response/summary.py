@@ -23,8 +23,8 @@ from matplotlib.axes import Axes
 from matplotlib.colors import TwoSlopeNorm
 from matplotlib.image import AxesImage
 
-from analysis.module_response.build_pairs import FILE_NAMES, positive_int
-from analysis.module_response.measure import RESPONSES
+from analysis.module_response.build_pairs import positive_int
+from analysis.module_response.measure import GROUP_FILES, RESPONSES
 
 plt.rcParams["font.family"] = "Noto Sans CJK JP"
 
@@ -78,12 +78,14 @@ def plot_group(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--groups", nargs="+", choices=GROUP_FILES, default=list(GROUP_FILES))
     parser.add_argument(
         "--top", type=positive_int, default=5, help="書き出す、変化の大きいセルの数"
     )
     args = parser.parse_args()
 
-    for group, name in FILE_NAMES.items():
+    for group in args.groups:
+        name = GROUP_FILES[group]
         path = RESPONSES / f"{name}.npz"
         if not path.is_file():
             raise FileNotFoundError(

@@ -24,10 +24,13 @@ class Sentence:
 
 def split_sentences(document: Document) -> list[Sentence]:
     """題名は句点で終わらないので、抄録とは別の文にする。"""
-    text = document_text(document)
+    return split_text(document_text(document), title_end=len(document.title))
+
+
+def split_text(text: str, *, title_end: int = 0) -> list[Sentence]:
     return [
         Sentence(start + len(part) - len(part.lstrip()), part.strip())
-        for start, part in _parts(text, title_end=len(document.title))
+        for start, part in _parts(text, title_end=title_end)
         if part.strip()
     ]
 
