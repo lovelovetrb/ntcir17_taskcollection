@@ -3,6 +3,7 @@
 品詞は MeCab (UniDic) で決める。品詞ごとに語を型に分け、同じ型の中で置き換える。
 
 - 固有名詞: 人名・地名・固有名詞一般の細分類
+- 普通名詞: 名詞-普通名詞-一般。「研究」のように「する」が付く名詞は含まない
 - 動詞: 自身の活用形 (音便の種類まで)
 - 助動詞: 直前の語の活用形と、自身の活用形の組。`AUXILIARIES` の語の、ひらがなの形に限る
 - 残りの品詞: 型は 1 つで、置き換え先も `FIXED_WORDS` の語に限る
@@ -28,6 +29,7 @@ from analysis.module_response.pairs import (
 from hidden_subspace.corpus.replacements import Replacement, apply_replacements
 
 PROPER_NOUN = "固有名詞"
+COMMON_NOUN = "普通名詞"
 VERB = "動詞"
 AUXILIARY = "助動詞"
 FIXED_WORDS = {
@@ -54,9 +56,14 @@ AUXILIARIES = {
     "まい",
 }
 """語彙素で書く。「べき」は「べし」、「ぬ」「ん」は「ず」に含まれる。"""
-OPERATIONS = (*FIXED_WORDS, PROPER_NOUN, VERB, AUXILIARY)
+OPERATIONS = (*FIXED_WORDS, PROPER_NOUN, COMMON_NOUN, VERB, AUXILIARY)
 _HIRAGANA = re.compile("[ぁ-ゖ]+")
-_PROPER_NOUN_GROUPS = ("名詞: 人名", "名詞: 地名", "名詞: 固有名詞一般")
+_NOUN_GROUPS = {
+    "名詞: 人名": PROPER_NOUN,
+    "名詞: 地名": PROPER_NOUN,
+    "名詞: 固有名詞一般": PROPER_NOUN,
+    "名詞: 普通名詞": COMMON_NOUN,
+}
 
 
 @dataclass(frozen=True)
@@ -105,7 +112,7 @@ def find_sites(text: str, tagger: Any) -> list[Site]:
         previous_form = form
         if kind and not is_garbled(token.surface):
             operation, name = kind
-            # 固有名詞は、読みの違いで語彙素が分かれるので、表層形で見分ける
+            # 名詞は、読みの違いで語彙素が分かれるので、表層形で見分ける
             by_lemma = operation in (VERB, AUXILIARY)
             lemma = (feature.lemma if by_lemma else None) or token.surface
             sites.append(Site(operation, name, Word(token.surface, lemma), start))
@@ -129,9 +136,9 @@ def _kind(
         if feature.lemma not in AUXILIARIES or not _HIRAGANA.fullmatch(surface):
             return None
         return AUXILIARY, f"{previous_form} {form}"
-    for group in _PROPER_NOUN_GROUPS:
+    for group, operation in _NOUN_GROUPS.items():
         if GROUPS[group](feature):
-            return PROPER_NOUN, group
+            return operation, group
     return None
 
 

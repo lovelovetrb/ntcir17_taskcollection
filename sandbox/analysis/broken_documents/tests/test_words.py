@@ -34,10 +34,13 @@ def _sites(text: str, operation: str) -> list[tuple[str, str]]:
         ("雨は降ったが、風も強いので休んで寝て待つ。", "係助詞", ["は", "も"]),
         ("雨は降ったが、風も強いので休んで寝て待つ。", "接続助詞", ["が"]),
         ("この本とある本とそんな本を読む。", "連体詞", ["この", "そんな"]),
+        ("東京の大学で画像の研究をする。", "普通名詞", ["大学", "画像"]),
         ("雨が降った。また、風が吹いた.また、雪が降り、また晴れた。", "接続詞", ["また", "また"]),
     ],
 )
-def test_only_the_listed_words_are_replaced(text: str, operation: str, expected: list[str]) -> None:
+def test_only_words_of_the_operation_are_replaced(
+    text: str, operation: str, expected: list[str]
+) -> None:
     assert [surface for _, surface in _sites(text, operation)] == expected
 
 

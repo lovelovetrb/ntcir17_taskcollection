@@ -27,6 +27,7 @@ from analysis.broken_documents.swap import visible_end
 from analysis.broken_documents.vocabulary import VOCABULARY, read_vocabulary
 from analysis.broken_documents.words import (
     AUXILIARY,
+    COMMON_NOUN,
     OPERATIONS,
     PROPER_NOUN,
     VERB,
@@ -47,6 +48,7 @@ FILE_NAMES = {
     "接続助詞": "conjunctive_particle",
     "連体詞": "adnominal",
     PROPER_NOUN: "proper_noun",
+    COMMON_NOUN: "common_noun",
     VERB: "verb",
     AUXILIARY: "auxiliary",
 }
