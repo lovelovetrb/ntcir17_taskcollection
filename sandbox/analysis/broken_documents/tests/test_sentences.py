@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from analysis.broken_documents.sentences import split_sentences
+from analysis.broken_documents.sentences import split_sentences, split_text
 from hidden_subspace.corpus.documents import Document
 from hidden_subspace.corpus.text import document_text
 
@@ -44,3 +44,10 @@ def test_start_points_into_the_document_text() -> None:
 
     assert len(sentences) == 4
     assert all(text[s.start : s.start + len(s.text)] == s.text for s in sentences)
+
+
+def test_text_without_a_title_starts_with_its_first_sentence() -> None:
+    assert [(s.start, s.text) for s in split_text("一文目。二文目。")] == [
+        (0, "一文目。"),
+        (4, "二文目。"),
+    ]

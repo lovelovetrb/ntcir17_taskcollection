@@ -16,11 +16,13 @@ import json
 import numpy as np
 from transformers import AutoModel, AutoTokenizer, PreTrainedTokenizerBase
 
+from analysis.broken_documents.build_pairs import FILE_NAMES as BROKEN_FILE_NAMES
 from analysis.module_response.build_pairs import FILE_NAMES, OUTPUT, positive_int
 from analysis.module_response.response import deltas
 from hidden_subspace.models import resolve_model
 
 RESPONSES = OUTPUT.parent / "responses"
+GROUP_FILES = {**FILE_NAMES, **BROKEN_FILE_NAMES}
 DPR_RUN_NAME = "xlm-roberta-large-mean-p512-q32-g8-ep3-bs8-lr1e-05-wu0.1-s42"
 
 
@@ -28,6 +30,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="FacebookAI/xlm-roberta-large")
     parser.add_argument("--dpr-run-name", default=DPR_RUN_NAME)
+    parser.add_argument("--groups", nargs="+", choices=GROUP_FILES, default=list(GROUP_FILES))
     parser.add_argument("--batch-size", type=positive_int, default=32)
     parser.add_argument("--limit", type=positive_int, help="グループごとに先頭から使うペアの数")
     parser.add_argument("--device", default="cuda")
@@ -44,12 +47,13 @@ def main() -> None:
     }
 
     pairs = {}
-    for group, name in FILE_NAMES.items():
-        path = OUTPUT / f"{name}.jsonl"
+    for group in args.groups:
+        path = OUTPUT / f"{GROUP_FILES[group]}.jsonl"
         if not path.is_file():
             raise FileNotFoundError(
                 f"{path} がありません。"
-                "先に analysis.module_response.build_pairs を実行してください。"
+                "先に analysis.module_response.build_pairs か "
+                "analysis.broken_documents.build_pairs を実行してください。"
             )
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
         pairs[group] = rows[: args.limit] if args.limit else rows
@@ -71,7 +75,7 @@ def main() -> None:
 
     RESPONSES.mkdir(parents=True, exist_ok=True)
     for group, rows in pairs.items():
-        path = RESPONSES / f"{FILE_NAMES[group]}.npz"
+        path = RESPONSES / f"{GROUP_FILES[group]}.npz"
         np.savez(
             path,
             raw=results[group]["raw"],

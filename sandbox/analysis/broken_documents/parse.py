@@ -41,6 +41,12 @@ class Tools:
     """KNP が 1 文にかける秒数の上限。"""
 
 
+def installed_tools(
+    jumanpp: Path = OPT / "jumanpp-1.02", knp: Path = OPT / "knp-4.20", timeout: int = 60
+) -> Tools:
+    return Tools(jumanpp / "bin/jumanpp", jumanpp / "share/jumanpp", knp / "bin/knp", timeout)
+
+
 def to_parser_input(text: str) -> str:
     """半角の文字と空白を全角にする。元の文書の位置と対応するよう、文字数は変えない。"""
     return "".join("　" if char.isspace() else char for char in text).translate(_FULL_WIDTH)
@@ -117,12 +123,7 @@ def main() -> None:
     parser.add_argument("--knp", type=Path, default=OPT / "knp-4.20")
     args = parser.parse_args()
 
-    tools = Tools(
-        args.jumanpp / "bin/jumanpp",
-        args.jumanpp / "share/jumanpp",
-        args.knp / "bin/knp",
-        args.timeout,
-    )
+    tools = installed_tools(args.jumanpp, args.knp, args.timeout)
     output = args.output / args.collection
     output.mkdir(parents=True, exist_ok=True)
     documents = read_collection(collection_paths(args.collection, args.data)).documents
