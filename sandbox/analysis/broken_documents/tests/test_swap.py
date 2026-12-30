@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import random
 
-from analysis.broken_documents.swap import choose_pair, swap_text
+from analysis.broken_documents.swap import choose_pair, swap
 from analysis.broken_documents.syntax import SUBJECT, Candidate
+from hidden_subspace.corpus.replacements import apply_replacements
 
 TEXT = "辞書が語彙を補い、提案手法が誤りを減らす。"
 
@@ -30,7 +31,7 @@ def _choose(*found: Candidate, tokens_change: bool = False) -> bool:
 def test_words_of_different_lengths_change_places() -> None:
     first, second = _candidate("辞書"), _candidate("提案手法")
 
-    swapped = swap_text(TEXT, (first.start, first.end), (second.start, second.end))
+    swapped = apply_replacements(TEXT, swap(TEXT, (first, second)))
 
     assert swapped == "提案手法が語彙を補い、辞書が誤りを減らす。"
 

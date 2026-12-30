@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from hidden_subspace.experiment.plans import build_plans, plan_names
+from hidden_subspace.corpus.text import QueryField
+from hidden_subspace.experiment.plans import build_plans, plan_names, recorded_name
 
 LAYERS = (0, 1, 2)
 DIMENSIONS = tuple(range(8))
@@ -95,3 +96,18 @@ def test_an_unknown_name_is_rejected() -> None:
 
 def test_names_are_listed_for_the_command_line() -> None:
     assert "layer-sweep" in plan_names()
+
+
+@pytest.mark.parametrize(
+    ("query_field", "replacements", "expected"),
+    [
+        ("title", None, "layer-sweep"),
+        ("description", None, "layer-sweep-description"),
+        ("title", "verb-all", "layer-sweep-verb-all"),
+        ("description", "verb-all", "layer-sweep-description-verb-all"),
+    ],
+)
+def test_records_of_different_queries_and_documents_do_not_share_a_name(
+    query_field: QueryField, replacements: str | None, expected: str
+) -> None:
+    assert recorded_name("layer-sweep", query_field, replacements) == expected

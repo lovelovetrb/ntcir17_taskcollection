@@ -8,15 +8,14 @@ import pytest
 
 from analysis.broken_documents.words import (
     FIXED_WORDS,
-    Replacement,
     Word,
-    apply,
     count_words,
     find_sites,
     fixed_vocabulary,
     replace_words,
 )
 from analysis.module_response.pairs import new_tagger
+from hidden_subspace.corpus.replacements import apply_replacements
 
 TAGGER = new_tagger()
 
@@ -69,7 +68,7 @@ def test_every_listed_word_is_replaced_and_the_rest_is_kept() -> None:
     assert [r.original for r in replaced] == ["この", "その"]
     assert all(r.replacement in FIXED_WORDS["連体詞"] for r in replaced)
     assert all(r.replacement != r.original for r in replaced)
-    assert apply(text, replaced) == (
+    assert apply_replacements(text, replaced) == (
         f"{replaced[0].replacement}手法は{replaced[1].replacement}精度を上げる。"
     )
 
@@ -106,12 +105,6 @@ def test_vocabulary_is_counted_by_kind() -> None:
     counts = count_words(["本を読んだ。雑誌を読んだ。"], TAGGER)
 
     assert [(w.surface, n) for w, n in counts["動詞", "連用形-撥音便"].items()] == [("読ん", 2)]
-
-
-def test_apply_uses_the_positions_in_the_original_text() -> None:
-    replacements = [Replacement(3, "は", "こそ"), Replacement(0, "雨", "大雪")]
-
-    assert apply("雨と風は", replacements) == "大雪と風こそ"
 
 
 @pytest.mark.parametrize("text", ["僕ァ行くッス。", "我は行くなり。", "本を読んでる。"])

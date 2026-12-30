@@ -6,6 +6,11 @@
 `--experiment` に複数の実験を並べると、1 回のエンコードの結果を共有して順に回す
 (ADR-0041)。
 
+`--query` に複数のクエリを並べると、文書のエンコード 1 回の結果を共有して順に評価し、別々に
+書き出す。`--replacements` を付けると、文書の一部をその内容で置き換えてから検索する。題名以外の
+クエリや置き換えを使った記録は、実験の名前の後ろにそれぞれの名前が付く
+(`layer-sweep-description-case_particle-all` など、ADR-0047)。
+
 キャッシュは `cache/<collection>/<model_id>/<pooling>/`、記録は
 `results/<collection>/<model_id>/<pooling>/<experiment>/` に置く (ADR-0026、ADR-0035)。
 
@@ -15,6 +20,9 @@
         --model cl-nagoya/unsup-simcse-ja-base --pooling cls
     python run_experiment.py --collection ntcir2 \
         --experiment layer-sweep layer-sweep-standardized --no-cache
+    python run_experiment.py --collection ntcir2 --experiment layer-sweep --no-cache \
+        --query title description \
+        --replacements cache/word-swap/ntcir2/case_particle-all.jsonl
 """
 
 from __future__ import annotations
@@ -34,12 +42,13 @@ from hidden_subspace.collection import (
     collection_paths,
     read_collection,
 )
-from hidden_subspace.corpus.text import document_text, query_text
+from hidden_subspace.corpus.replacements import apply_replacements, read_replacements
+from hidden_subspace.corpus.text import QUERY_FIELDS, TITLE, QueryField, document_text, query_text
 from hidden_subspace.encoding.cache import cache_dir, encode_or_load
 from hidden_subspace.encoding.encoder import Encoder
 from hidden_subspace.encoding.pooling import MEAN, POOLINGS, Pooling
 from hidden_subspace.evaluation import CUTOFFS, Relevance, align_relevance
-from hidden_subspace.experiment.plans import build_plans, plan_names
+from hidden_subspace.experiment.plans import build_plans, plan_names, recorded_name
 from hidden_subspace.experiment.results import Configuration, ConfigurationResult
 from hidden_subspace.experiment.runner import run_experiment
 from hidden_subspace.experiment.writer import write_results
@@ -60,6 +69,12 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--experiment", required=True, nargs="+", choices=plan_names())
     parser.add_argument("--model", default=DEFAULT_MODEL, help="HuggingFace のモデル識別子")
     parser.add_argument("--pooling", default=MEAN, choices=POOLINGS)
+    parser.add_argument(
+        "--query", nargs="+", default=[TITLE], choices=QUERY_FIELDS, help="クエリに使う項目"
+    )
+    parser.add_argument(
+        "--replacements", type=Path, help="文書の置き換えを書いた JSON Lines のファイル"
+    )
     parser.add_argument(
         "--data",
         type=Path,
@@ -99,35 +114,71 @@ def encoded(
     return encode_or_load(path, build, save=save)
 
 
-def prepare(
+def document_texts(collection: Collection, replacements: Path | None) -> list[str]:
+    texts = [document_text(d) for d in collection.documents]
+    if replacements is None:
+        return texts
+    replaced = read_replacements(replacements)
+    unknown = replaced.keys() - {d.document_id for d in collection.documents}
+    if unknown:
+        raise ValueError(
+            f"{replacements} に、文書集合にない文書が {len(unknown):,} 件あります。"
+            "置き換えを作ったときと同じ文書集合を指定してください。"
+        )
+    words = sum(map(len, replaced.values()))
+    print(
+        f"{replacements.stem}: 文書 {len(replaced):,} 件 ({len(replaced) / len(texts):.1%}) の "
+        f"{words:,} か所を置き換え"
+    )
+    return [
+        apply_replacements(text, replaced.get(d.document_id, ()))
+        for d, text in zip(collection.documents, texts, strict=True)
+    ]
+
+
+def prepare_documents(
     collection: Collection,
     model_id: str,
     pooling: Pooling,
     cache_root: Path,
     device: str,
     *,
+    replacements: Path | None,
     save: bool,
-) -> tuple[HiddenStates, HiddenStates, Relevance]:
-    documents = encoded(
+) -> HiddenStates:
+    return encoded(
         model_id,
         pooling,
         cache_root,
-        "documents",
-        [document_text(d) for d in collection.documents],
+        "documents" if replacements is None else f"documents-{replacements.stem}",
+        document_texts(collection, replacements),
         [d.document_id for d in collection.documents],
         save=save,
     ).to(device)
+
+
+def prepare_queries(
+    collection: Collection,
+    model_id: str,
+    pooling: Pooling,
+    cache_root: Path,
+    device: str,
+    documents: HiddenStates,
+    *,
+    field: QueryField,
+    save: bool,
+) -> tuple[HiddenStates, Relevance]:
     queries = encoded(
         model_id,
         pooling,
         cache_root,
-        "queries",
-        [query_text(t) for t in collection.topics],
+        "queries" if field == TITLE else f"queries-{field}",
+        [query_text(t, field) for t in collection.topics],
         [t.topic_id for t in collection.topics],
         save=save,
     ).to(device)
     relevance = align_relevance(collection.qrels, queries.item_ids, documents.item_ids).to(device)
-    return documents, queries, relevance
+    return queries, relevance
 
 
 def configuration_label(configuration: Configuration) -> str:
@@ -192,35 +243,50 @@ def main() -> int:
         f"判定 {sum(len(v) for v in collection.qrels.values()):,}"
     )
 
-    documents, queries, relevance = prepare(
+    cache_root = arguments.cache / arguments.collection
+    documents = prepare_documents(
         collection,
         arguments.model,
         arguments.pooling,
-        arguments.cache / arguments.collection,
+        cache_root,
         arguments.device,
+        replacements=arguments.replacements,
         save=not arguments.no_cache,
     )
+    changes = arguments.replacements.stem if arguments.replacements else None
 
-    for experiment in dict.fromkeys(arguments.experiment):
-        plans = build_plans(experiment, documents.layer_indices, documents.dimension_indices)
-        print(f"\n{experiment}: {len(plans)} 構成を評価 ({arguments.device})")
-        started = time.perf_counter()
-        results = run_experiment(
-            experiment=experiment,
-            model_id=arguments.model,
-            documents=documents,
-            queries=queries,
-            relevance=relevance,
-            plans=plans,
-            ks=CUTOFFS,
+    for field in dict.fromkeys(arguments.query):
+        queries, relevance = prepare_queries(
+            collection,
+            arguments.model,
+            arguments.pooling,
+            cache_root,
+            arguments.device,
+            documents,
+            field=field,
+            save=not arguments.no_cache,
         )
-        print(f"  {time.perf_counter() - started:.1f} 秒")
+        for experiment in dict.fromkeys(arguments.experiment):
+            plans = build_plans(experiment, documents.layer_indices, documents.dimension_indices)
+            name = recorded_name(experiment, field, changes)
+            print(f"\n{name}: {len(plans)} 構成を評価 ({arguments.device})")
+            started = time.perf_counter()
+            results = run_experiment(
+                experiment=name,
+                model_id=arguments.model,
+                documents=documents,
+                queries=queries,
+                relevance=relevance,
+                plans=plans,
+                ks=CUTOFFS,
+            )
+            print(f"  {time.perf_counter() - started:.1f} 秒")
 
-        written = write_results(
-            arguments.results / arguments.collection, results, pooling=arguments.pooling
-        )
-        print(f"\n書き出し {written}")
-        report(results.configurations)
+            written = write_results(
+                arguments.results / arguments.collection, results, pooling=arguments.pooling
+            )
+            print(f"\n書き出し {written}")
+            report(results.configurations)
     return 0
 
 
