@@ -15,6 +15,7 @@ from analysis.module_response.pairs import (
     check_counts,
     count_vocabulary,
     is_garbled,
+    is_sentence_start,
     make_pair,
     new_tagger,
     shuffled_documents,
@@ -215,3 +216,20 @@ def test_per_group_refuses_a_count_below_one(value: str) -> None:
 
 def test_per_group_accepts_a_positive_count() -> None:
     assert positive_int("2000") == 2000
+
+
+@pytest.mark.parametrize(
+    ("before", "expected"),
+    [
+        ("手法を述べた。", True),
+        ("手法を述べた.　", True),
+        ("手法を述べた(図1). ", True),
+        ("手法を述べた．", True),  # noqa: RUF001
+        ("手法を述べた,", False),
+        ("精度は3.", False),
+        ("K. Tanaka et al. ", False),
+        ("", False),
+    ],
+)
+def test_sentence_starts_right_after_a_japanese_period(before: str, expected: bool) -> None:
+    assert is_sentence_start(before + "また", len(before)) is expected
