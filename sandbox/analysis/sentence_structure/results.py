@@ -99,7 +99,7 @@ def grids(records: Sequence[Record], similarity: Similarity) -> dict[str, np.nda
 def solved(records: Sequence[Record], similarity: Similarity) -> dict[str, np.ndarray]:
     """語順が 2 つあるパターンの、4 回すべて正解したかどうか。"""
     return {
-        pattern: np.all([(orders[order] > 0).all(axis=1) for order in ORDERS], axis=0)
+        pattern: np.all([outcomes(orders[order]) == 0 for order in ORDERS], axis=0)
         for pattern, orders in _collect(records, similarity, "margin").items()
         if len(orders) == len(ORDERS)
     }

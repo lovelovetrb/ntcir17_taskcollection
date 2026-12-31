@@ -62,6 +62,23 @@ def test_difference_interval_corrects_the_correlation_for_continuity() -> None:
     assert difference_interval(same, same) == pytest.approx((-half_width, half_width))
 
 
+def _pairs(both: int, first: int, second: int, neither: int) -> tuple[np.ndarray, np.ndarray]:
+    counts = [both, first, second, neither]
+    return np.repeat([True, True, False, False], counts), np.repeat([1, 0, 1, 0], counts) == 1
+
+
+def test_a_negative_correlation_is_not_corrected() -> None:
+    # 別に書いた実装で求めた値
+    assert difference_interval(*_pairs(14, 18, 8, 10)) == pytest.approx((0.0045, 0.3754), abs=1e-4)
+
+
+def test_a_small_positive_correlation_is_corrected_to_zero() -> None:
+    lower, upper = wilson_interval(50, 101)
+    share = 50 / 101
+    half_width = np.hypot(share - lower, upper - share)
+    assert difference_interval(*_pairs(25, 25, 25, 26)) == pytest.approx((-half_width, half_width))
+
+
 def test_difference_interval_is_first_minus_second() -> None:
     more = np.arange(200) < 80
     fewer = np.arange(200) < 20
