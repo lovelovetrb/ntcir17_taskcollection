@@ -165,7 +165,9 @@ def reciprocal_ranks(
     }
 
 
-def hits(records: Sequence[Record], similarity: Similarity) -> dict[str, dict[str, np.ndarray]]:
+def hit_rates(
+    records: Sequence[Record], similarity: Similarity
+) -> dict[str, dict[str, np.ndarray]]:
     """パターン・語順ごとの、`HITS` の 3 つの割合 (%)。"""
     margins = _collect(records, similarity, "margin")
     return {
@@ -372,12 +374,12 @@ def main() -> None:
             lines.append(f"![{label}の間違え方](figures/{name})")
         lines += ["", "### MRR", ""]
         lines += rank_table(mrr, STRUCTURE)
-        hit = {name: hits(items, similarity) for name, items in records.items()}
+        rates = {name: hit_rates(items, similarity) for name, items in records.items()}
         lines += ["", "### Hit@1 と Hit@2 (ADR-0051)", "", "クエリと逆クエリの 400 問に占める %。"]
         for i, title in enumerate(HITS):
             values = {
                 name: {p: {o: float(v[i]) for o, v in orders.items()} for p, orders in h.items()}
-                for name, h in hit.items()
+                for name, h in rates.items()
             }
             lines += ["", f"{title}:", ""]
             lines += rank_table(values, STRUCTURE, digits=1)

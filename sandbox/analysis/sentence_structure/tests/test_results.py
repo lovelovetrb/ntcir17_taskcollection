@@ -16,7 +16,7 @@ from analysis.sentence_structure.results import (
     STRUCTURE,
     choice_shares,
     grids,
-    hits,
+    hit_rates,
     outcome_shares,
     reciprocal_ranks,
     score_table,
@@ -128,9 +128,9 @@ def test_reciprocal_ranks_average_both_queries() -> None:
     assert values["reordered"] == pytest.approx((3 * 1 + 5 * 0.5) / 8)
 
 
-def test_hits_use_only_the_two_queries() -> None:
+def test_hit_rates_use_only_the_two_queries() -> None:
     added = [record | {"query": "opposite_query"} for record in _records()]
-    values = hits([*_records(), *added], "cosine")["能動"]
+    values = hit_rates([*_records(), *added], "cosine")["能動"]
     # 8 問のうち、正解は元の語順で 5 問、逆の語順で 3 問。不正解はすべて同じ組の文に負けて 2 位
     assert values["original"].tolist() == [62.5, 100.0, 37.5]
     assert values["reordered"].tolist() == [37.5, 100.0, 62.5]
