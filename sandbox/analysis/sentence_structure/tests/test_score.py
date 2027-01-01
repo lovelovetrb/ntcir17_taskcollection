@@ -10,6 +10,7 @@ from analysis.sentence_structure.score import (
     choices,
     difference_interval,
     grid,
+    hit_shares,
     mean_reciprocal_rank,
     outcomes,
     ranks,
@@ -55,6 +56,13 @@ def test_choices_are_read_from_the_four_questions(margins: list[float], choice: 
 def test_a_tied_answer_takes_the_lowest_rank() -> None:
     similarities = np.array([[0.9, 0.5, 0.5, 0.1], [0.2, 0.5, 0.3, 0.1]])
     assert ranks(similarities, np.array([1, 1])).tolist() == [3, 1]
+
+
+def test_hit_shares_count_second_places_lost_to_the_pair() -> None:
+    # 1 位 / 同じ組に負けて 2 位 / 別の組に負けて 2 位 / 同じ組に負けて 3 位
+    answer_ranks = np.array([1, 2, 2, 3])
+    margins = np.array([0.1, -0.1, 0.1, -0.1])
+    assert hit_shares(answer_ranks, margins).tolist() == [25.0, 75.0, 25.0]
 
 
 def test_mean_reciprocal_rank() -> None:
