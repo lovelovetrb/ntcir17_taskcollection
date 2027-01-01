@@ -85,12 +85,18 @@ def _collect(
     field: str,
     keys: Sequence[str] = QUERY_KEYS,
 ) -> Values:
-    """パターン・語順ごとの [組, `keys` の質問]。組は id の順に並べる。"""
+    """パターン・語順ごとの [組, `keys` の質問]。組は id の順に並べる。
+
+    `keys` の質問がそろわないパターンは除く。
+    """
+    asked: dict[str, set[str]] = defaultdict(set)
+    for record in records:
+        asked[record["pattern"]].add(record["query"])
     cells: dict[tuple[str, str], dict[str, dict[str, float]]] = defaultdict(
         lambda: defaultdict(dict)
     )
     for record in records:
-        if record["query"] not in keys:
+        if record["query"] not in keys or not asked[record["pattern"]].issuperset(keys):
             continue
         measured = record[similarity]
         value = measured["rank"] if field == "rank" else measured["answer"] - measured["other"]
@@ -125,15 +131,13 @@ def solved(
 
 def choice_shares(records: Sequence[Record], similarity: Similarity) -> dict[str, np.ndarray]:
     """逆に聞く質問があるパターンの、`CHOICES` の 4 つの割合 (%)。2 つの語順を合わせる。"""
-    reversible = {r["pattern"] for r in records if r["query"] in OPPOSITE_KEYS}
-    asked = [record for record in records if record["pattern"] in reversible]
     return {
         pattern: 100
         * np.bincount(
             choices(np.concatenate([orders[order] for order in ORDERS])), minlength=len(CHOICES)
         )
         / sum(len(margins) for margins in orders.values())
-        for pattern, orders in _collect(asked, similarity, "margin", ALL_KEYS).items()
+        for pattern, orders in _collect(records, similarity, "margin", ALL_KEYS).items()
     }
 
 

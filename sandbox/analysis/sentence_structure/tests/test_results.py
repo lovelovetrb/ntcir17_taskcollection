@@ -91,6 +91,11 @@ def test_opposites_are_counted_only_when_asked() -> None:
     ]
 
 
+def test_patterns_without_opposites_are_left_out_of_all_questions() -> None:
+    right = solved([*_with_opposites(), *_records()], "cosine", (*QUERY_KEYS, *OPPOSITE_KEYS))
+    assert right.keys() == {"比較"}
+
+
 def test_choice_shares_join_both_orders() -> None:
     records = _with_opposites()
     for record in records:
