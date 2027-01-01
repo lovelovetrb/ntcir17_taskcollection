@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 from analysis.sentence_structure.score import (
+    CHOICES,
+    choices,
     difference_interval,
     grid,
     mean_reciprocal_rank,
@@ -30,6 +32,24 @@ def test_grid_has_the_original_order_in_rows_and_the_reordered_in_columns() -> N
     original = np.array([BOTH, BOTH, ONE, NEITHER])
     reordered = np.array([BOTH, NEITHER, ONE, ONE])
     assert grid(original, reordered).tolist() == [[1, 0, 1], [0, 1, 0], [0, 1, 0]]
+
+
+@pytest.mark.parametrize(
+    ("margins", "choice"),
+    [
+        ([0.1, 0.1, 0.1, 0.1], "関係どおり"),
+        # 逆に聞いても同じ文を選ぶと、足した質問か今の質問のどちらかがすべて不正解になる
+        ([0.1, 0.1, -0.1, -0.1], "聞き方によらない"),
+        ([-0.1, -0.1, 0.1, 0.1], "聞き方によらない"),
+        ([0.1, -0.1, -0.1, 0.1], "いつも同じ文"),
+        ([-0.1, 0.1, 0.1, -0.1], "いつも同じ文"),
+        ([-0.1, -0.1, -0.1, -0.1], "その他"),
+        ([0.1, 0.1, 0.1, -0.1], "その他"),
+        ([0.1, 0.1, 0.0, -0.1], "その他"),
+    ],
+)
+def test_choices_are_read_from_the_four_questions(margins: list[float], choice: str) -> None:
+    assert [CHOICES[i] for i in choices(np.array([margins]))] == [choice]
 
 
 def test_a_tied_answer_takes_the_lowest_rank() -> None:

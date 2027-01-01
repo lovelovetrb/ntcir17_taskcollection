@@ -7,10 +7,14 @@ from typing import Any
 import numpy as np
 import pytest
 
+from analysis.sentence_structure.build import OPPOSITE_KEYS
+from analysis.sentence_structure.measure import QUERY_KEYS
 from analysis.sentence_structure.patterns import FILE_NAMES, ONE_ORDER
 from analysis.sentence_structure.results import (
     REFERENCE,
+    REVERSIBLE,
     STRUCTURE,
+    choice_shares,
     grids,
     outcome_shares,
     reciprocal_ranks,
@@ -56,6 +60,50 @@ def test_pairs_are_aligned_by_id_whatever_the_order_of_records() -> None:
     assert solved(records[::-1], "cosine")["能動"].tolist() == (
         solved(records, "cosine")["能動"].tolist()
     )
+
+
+def _with_opposites() -> list[dict[str, Any]]:
+    """今の質問はすべて正解し、足した質問は none の組だけ不正解になる。"""
+    return [
+        {
+            "id": name,
+            "pattern": "比較",
+            "order": order,
+            "query": query,
+            "cosine": {"answer": 0.9 if right else 0.1, "other": 0.5, "rank": 1},
+        }
+        for name in ("all", "none")
+        for order in ("original", "reordered")
+        for query, right in (
+            *((key, True) for key in QUERY_KEYS),
+            *((key, name == "all") for key in OPPOSITE_KEYS),
+        )
+    ]
+
+
+def test_opposites_are_counted_only_when_asked() -> None:
+    records = _with_opposites()
+    assert solved(records, "cosine")["比較"].tolist() == [True, True]
+    assert solved(records, "cosine", OPPOSITE_KEYS)["比較"].tolist() == [True, False]
+    assert solved(records, "cosine", (*QUERY_KEYS, *OPPOSITE_KEYS))["比較"].tolist() == [
+        True,
+        False,
+    ]
+
+
+def test_choice_shares_join_both_orders() -> None:
+    records = _with_opposites()
+    for record in records:
+        if record["id"] == "none" and record["order"] == "reordered":
+            record["cosine"]["other"] = record["cosine"]["answer"]
+    shares = choice_shares([*records, *_records()], "cosine")
+    assert shares.keys() == {"比較"}
+    assert shares["比較"].tolist() == [50.0, 25.0, 0.0, 25.0]
+
+
+def test_reversible_patterns_are_the_twelve() -> None:
+    assert len(REVERSIBLE) == 12
+    assert set(STRUCTURE) - set(REVERSIBLE) == {"起点と着点", "属性の対応", "照応", "主題と言及"}
 
 
 def test_every_pattern_is_reported_once() -> None:

@@ -10,7 +10,7 @@ import pytest
 import torch
 from transformers import BatchEncoding
 
-from analysis.sentence_structure.measure import TEXT_KEYS, encode, measure_pattern
+from analysis.sentence_structure.measure import QUERY_KEYS, TEXT_KEYS, encode, measure_pattern
 
 ROWS = [
     {"id": "a", "pattern": "能動", **{key: f"a-{key}" for key in TEXT_KEYS}},
@@ -23,7 +23,7 @@ def _vector(text: str) -> list[float]:
     """クエリは自分の正解と同じ向き。b の逆の語順の文だけ、長さを 2 倍にする。"""
     pair, _, key = text.partition("-")
     vector = [0.0] * 4
-    is_second = key in ("reverse_query", "negative", "reordered_negative")
+    is_second = key in ("reverse_query", "opposite_query", "negative", "reordered_negative")
     vector[AXES[pair] + is_second] = 2.0 if pair == "b" and "reordered" in key else 1.0
     return vector
 
@@ -35,9 +35,9 @@ VECTORS = {
 }
 
 
-def test_the_reverse_query_is_answered_by_the_negative() -> None:
+def test_the_reverse_and_opposite_queries_are_answered_by_the_negative() -> None:
     records = measure_pattern(ROWS, VECTORS)
-    assert len(records) == 2 * 2 * 2
+    assert len(records) == 2 * 2 * 4
     for record in records:
         assert record["cosine"] == {"answer": 1.0, "other": 0.0, "rank": 1}
 
@@ -71,6 +71,13 @@ def test_a_pattern_with_one_order_has_only_the_original() -> None:
     rows = [{k: v for k, v in row.items() if not k.startswith("reordered")} for row in ROWS]
     records = measure_pattern(rows, VECTORS)
     assert {record["order"] for record in records} == {"original"}
+
+
+def test_a_pattern_without_opposites_has_only_the_two_queries() -> None:
+    rows = [{k: v for k, v in row.items() if not k.startswith("opposite")} for row in ROWS]
+    records = measure_pattern(rows, VECTORS)
+    assert {record["query"] for record in records} == {"query", "reverse_query"}
+    assert records == [r for r in measure_pattern(ROWS, VECTORS) if r["query"] in QUERY_KEYS]
 
 
 def test_similarities_are_not_rounded_to_16_bits() -> None:
