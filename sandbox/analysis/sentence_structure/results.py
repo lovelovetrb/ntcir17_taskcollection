@@ -1,0 +1,273 @@
+"""記録を集計し、表と間違え方の図を書く (ADR-0049)。
+
+`output/scores.md` に表、`output/figures/<類似度>-<番号>.png` に間違え方の図を書く。
+
+    PYTHONPATH=sandbox uv run python -m analysis.sentence_structure.results
+"""
+
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
+
+from analysis.sentence_structure.measure import MODELS, ORDERS, QUERY_KEYS, RECORDS
+from analysis.sentence_structure.score import (
+    OUTCOMES,
+    Interval,
+    difference_interval,
+    grid,
+    mean_reciprocal_rank,
+    outcomes,
+    wilson_interval,
+)
+from hidden_subspace.vectors import COSINE, INNER_PRODUCT, Similarity
+
+plt.rcParams["font.family"] = "Noto Sans CJK JP"
+
+OUTPUT = RECORDS.parent
+SIMILARITY_LABELS: dict[Similarity, str] = {COSINE: "コサイン類似度", INNER_PRODUCT: "内積"}
+ORDER_LABELS = {"original": "元の語順", "reordered": "逆の語順"}
+COMPARISONS = (("dpr", "raw"), ("e5", "dpr"), ("ruri", "modernbert"))
+PATTERNS_PER_FIGURE = 4
+BLUES = LinearSegmentedColormap.from_list(
+    "blues", ["#f4f8fd", "#cde2fb", "#86b6ef", "#3987e5", "#1c5cab"]
+)
+INK = "#1f1f1e"
+MUTED = "#5f5e5a"
+
+STRUCTURE = (
+    "能動",
+    "受動",
+    "関係節",
+    "名詞化",
+    "授受",
+    "起点と着点",
+    "比較",
+    "属性の対応",
+    "条件",
+    "否定の範囲",
+    "除外",
+    "理由 (ので)",
+    "接続詞の因果",
+    "時間の前後",
+    "照応",
+    "主題と言及",
+)
+REFERENCE = ("「AのB」", "定義", "理由", "方法", "同義語", "上位語と下位語")
+
+Record = dict[str, Any]
+Values = dict[str, dict[str, np.ndarray]]
+
+
+def _collect(records: Sequence[Record], similarity: Similarity, field: str) -> Values:
+    """パターン・語順ごとの [組, 2 つのクエリ]。組は id の順に並べる。"""
+    cells: dict[tuple[str, str], dict[str, dict[str, float]]] = defaultdict(
+        lambda: defaultdict(dict)
+    )
+    for record in records:
+        measured = record[similarity]
+        value = measured["rank"] if field == "rank" else measured["answer"] - measured["other"]
+        cells[record["pattern"], record["order"]][record["id"]][record["query"]] = value
+    collected: Values = defaultdict(dict)
+    for (pattern, order), pairs in cells.items():
+        collected[pattern][order] = np.array(
+            [[pairs[name][query] for query in QUERY_KEYS] for name in sorted(pairs)]
+        )
+    return dict(collected)
+
+
+def grids(records: Sequence[Record], similarity: Similarity) -> dict[str, np.ndarray]:
+    """語順が 2 つあるパターンの、3 行 3 列のマスに入る組の数。"""
+    return {
+        pattern: grid(*(outcomes(orders[order]) for order in ORDERS))
+        for pattern, orders in _collect(records, similarity, "margin").items()
+        if len(orders) == len(ORDERS)
+    }
+
+
+def solved(records: Sequence[Record], similarity: Similarity) -> dict[str, np.ndarray]:
+    """語順が 2 つあるパターンの、4 回すべて正解したかどうか。"""
+    return {
+        pattern: np.all([outcomes(orders[order]) == 0 for order in ORDERS], axis=0)
+        for pattern, orders in _collect(records, similarity, "margin").items()
+        if len(orders) == len(ORDERS)
+    }
+
+
+def outcome_shares(
+    records: Sequence[Record], similarity: Similarity
+) -> dict[str, dict[str, np.ndarray]]:
+    """パターン・語順ごとの、`OUTCOMES` の 3 つの割合 (%)。"""
+    return {
+        pattern: {
+            order: 100 * np.bincount(outcomes(margins), minlength=len(OUTCOMES)) / len(margins)
+            for order, margins in orders.items()
+        }
+        for pattern, orders in _collect(records, similarity, "margin").items()
+    }
+
+
+def reciprocal_ranks(
+    records: Sequence[Record], similarity: Similarity
+) -> dict[str, dict[str, float]]:
+    return {
+        pattern: {order: mean_reciprocal_rank(ranks) for order, ranks in orders.items()}
+        for pattern, orders in _collect(records, similarity, "rank").items()
+    }
+
+
+def _cell(value: float, interval: Interval, sign: str = "") -> str:
+    lower, upper = (100 * bound for bound in interval)
+    # -0.0 を +0.0 にそろえる
+    return f"{100 * value + 0.0:{sign}.1f} [{lower:{sign}.1f}, {upper:{sign}.1f}]"
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
+    lines = [header, ["---"] * len(header), *rows]
+    return ["| " + " | ".join(line) + " |" for line in lines]
+
+
+def score_table(
+    right: Mapping[str, Mapping[str, np.ndarray]], patterns: Sequence[str]
+) -> list[str]:
+    """`right` は、モデル・パターンごとの、4 回すべて正解したかどうか。"""
+    header = [
+        "パターン",
+        *(model.label for model in MODELS.values()),
+        *(f"{MODELS[a].label} − {MODELS[b].label}" for a, b in COMPARISONS),  # noqa: RUF001
+    ]
+    rows = []
+    for pattern in patterns:
+        row = [pattern]
+        for name in MODELS:
+            hits = right[name][pattern]
+            row.append(_cell(hits.mean(), wilson_interval(int(hits.sum()), len(hits))))
+        for a, b in COMPARISONS:
+            first, second = right[a][pattern], right[b][pattern]
+            row.append(_cell(first.mean() - second.mean(), difference_interval(first, second), "+"))
+        rows.append(row)
+    return _table(header, rows)
+
+
+def rank_table(
+    values: Mapping[str, Mapping[str, Mapping[str, float]]], patterns: Sequence[str]
+) -> list[str]:
+    orders = [order for order in ORDERS if order in values["raw"][patterns[0]]]
+    header = [
+        "パターン",
+        *(f"{ORDER_LABELS[o]} {model.label}" for o in orders for model in MODELS.values()),
+    ]
+    return _table(
+        header,
+        [[p, *(f"{values[m][p][o]:.3f}" for o in orders for m in MODELS)] for p in patterns],
+    )
+
+
+def reference_table(
+    shares: Mapping[str, Mapping[str, Mapping[str, np.ndarray]]], patterns: Sequence[str]
+) -> list[str]:
+    return _table(
+        ["パターン", "モデル", *OUTCOMES],
+        [
+            [pattern, model.label, *(f"{v:.1f}" for v in shares[name][pattern]["original"])]
+            for pattern in patterns
+            for name, model in MODELS.items()
+        ],
+    )
+
+
+def plot_grids(
+    counts: Mapping[str, Mapping[str, np.ndarray]], patterns: Sequence[str], path: Path
+) -> None:
+    """行にパターン、列にモデルを並べる。太枠は 4 回すべて正解した組。"""
+    figure, axes = plt.subplots(
+        len(patterns),
+        len(MODELS),
+        figsize=(3.3 * len(MODELS), 3.3 * len(patterns)),
+        squeeze=False,
+    )
+    labels = [outcome.replace("とも", "とも\n").replace("だけ", "だけ\n") for outcome in OUTCOMES]
+    ticks = range(len(OUTCOMES))
+    for row, pattern in zip(axes, patterns, strict=True):
+        for axis, (name, model) in zip(row, MODELS.items(), strict=True):
+            table = counts[name][pattern]
+            shares = 100 * table / table.sum()
+            axis.imshow(shares, cmap=BLUES, vmin=0, vmax=100)
+            for (i, j), share in np.ndenumerate(shares):
+                color = "white" if share >= 60 else INK
+                axis.text(j, i, f"{share:.1f}", ha="center", va="center", fontsize=10, color=color)
+            axis.add_patch(plt.Rectangle((-0.47, -0.47), 0.94, 0.94, fill=False, ec=INK, lw=1.8))
+            axis.set_xticks(ticks, labels, fontsize=6.5, color=MUTED)
+            axis.set_yticks(ticks, labels, fontsize=6.5, color=MUTED)
+            axis.set_xticks(np.arange(0.5, len(OUTCOMES) - 1), minor=True)
+            axis.set_yticks(np.arange(0.5, len(OUTCOMES) - 1), minor=True)
+            axis.grid(which="minor", color="white", linewidth=2)
+            axis.tick_params(which="both", length=0)
+            axis.spines[:].set_visible(False)
+            axis.set_title(f"{pattern}  {model.label}", fontsize=10, color=INK, loc="left")
+            axis.set_xlabel(ORDER_LABELS["reordered"], fontsize=8, color=INK)
+            axis.set_ylabel(ORDER_LABELS["original"], fontsize=8, color=INK)
+    figure.tight_layout(h_pad=3.5, w_pad=4)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(path, dpi=150)
+    plt.close(figure)
+
+
+def read_records() -> dict[str, list[Record]]:
+    records = {}
+    for name in MODELS:
+        path = RECORDS / f"{name}.jsonl"
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"{path} がありません。"
+                "先に analysis.sentence_structure.measure を実行してください。"
+            )
+        records[name] = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    return records
+
+
+def main() -> None:
+    records = read_records()
+    lines = [
+        "# 文構造のデータセットの採点 (ADR-0049)",
+        "",
+        "割合は 200 組に占める %。[ ] の中は 95% 信頼区間。差の単位はポイント。",
+    ]
+    for similarity, label in SIMILARITY_LABELS.items():
+        right = {name: solved(items, similarity) for name, items in records.items()}
+        mrr = {name: reciprocal_ranks(items, similarity) for name, items in records.items()}
+        shares = {name: outcome_shares(items, similarity) for name, items in records.items()}
+        counts = {name: grids(items, similarity) for name, items in records.items()}
+        lines += ["", f"## {label}", "", "### 4 回すべて正解した組の割合", ""]
+        lines += score_table(right, STRUCTURE)
+        lines += ["", "### 間違え方", "", "縦が元の語順、横が逆の語順。太枠は 4 回すべて正解。", ""]
+        for start in range(0, len(STRUCTURE), PATTERNS_PER_FIGURE):
+            name = f"{similarity}-{start // PATTERNS_PER_FIGURE + 1}.png"
+            plot_grids(
+                counts, STRUCTURE[start : start + PATTERNS_PER_FIGURE], OUTPUT / "figures" / name
+            )
+            lines.append(f"![{label}の間違え方](figures/{name})")
+        lines += ["", "### MRR", ""]
+        lines += rank_table(mrr, STRUCTURE)
+        lines += ["", "### 参考の 6 パターン", ""]
+        lines += reference_table(shares, REFERENCE)
+        lines += ["", "MRR:", ""]
+        lines += rank_table(mrr, REFERENCE)
+    path = OUTPUT / "scores.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(path)
+
+
+if __name__ == "__main__":
+    main()
