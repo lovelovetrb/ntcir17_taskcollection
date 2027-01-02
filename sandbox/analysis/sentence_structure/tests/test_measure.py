@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import numpy as np
 import pytest
 import torch
+from transformers import BatchEncoding
 
-from analysis.sentence_structure.measure import TEXT_KEYS, measure_pattern
+from analysis.sentence_structure.measure import TEXT_KEYS, encode, measure_pattern
 
 ROWS = [
     {"id": "a", "pattern": "能動", **{key: f"a-{key}" for key in TEXT_KEYS}},
@@ -76,3 +80,17 @@ def test_similarities_are_not_rounded_to_16_bits() -> None:
     assert record["cosine"]["answer"] > record["cosine"]["other"]
     assert np.float16(record["cosine"]["answer"]) == np.float16(record["cosine"]["other"])
     assert record["cosine"]["other"] == pytest.approx(1.0)
+
+
+def test_encode_does_not_round_to_16_bits() -> None:
+    # 16 ビットでは 1.0 と区別できない値
+    close = 1.0 + 1e-4
+    hidden = torch.tensor([[[close], [close]], [[1.0], [1.0]]], dtype=torch.float32)
+    inputs = {"input_ids": torch.ones(2, 2), "attention_mask": torch.ones(2, 2)}
+    encoder = Mock(device="cpu")
+    encoder.tokenizer.return_value = BatchEncoding(inputs)
+    encoder.model.return_value = SimpleNamespace(last_hidden_state=hidden)
+    vectors = encode(encoder, ["a", "b"])
+    assert np.float16(close) == np.float16(1.0)
+    assert vectors.dtype == torch.float64
+    assert vectors[:, 0].tolist() == pytest.approx([close, 1.0], abs=1e-6)
