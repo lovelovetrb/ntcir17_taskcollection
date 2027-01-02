@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -10,7 +11,15 @@ import pytest
 import torch
 from transformers import BatchEncoding
 
-from analysis.sentence_structure.measure import QUERY_KEYS, TEXT_KEYS, encode, measure_pattern
+from analysis.sentence_structure import measure
+from analysis.sentence_structure.measure import (
+    QUERY_KEYS,
+    TEXT_KEYS,
+    Model,
+    encode,
+    encode_rows,
+    measure_pattern,
+)
 
 ROWS = [
     {"id": "a", "pattern": "能動", **{key: f"a-{key}" for key in TEXT_KEYS}},
@@ -87,6 +96,26 @@ def test_similarities_are_not_rounded_to_16_bits() -> None:
     assert record["cosine"]["answer"] > record["cosine"]["other"]
     assert np.float16(record["cosine"]["answer"]) == np.float16(record["cosine"]["other"])
     assert record["cosine"]["other"] == pytest.approx(1.0)
+
+
+def test_a_repeated_question_keeps_the_vector_of_the_existing_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [dict(ROWS[0]), {**ROWS[1], "opposite_query": ROWS[0]["query"]}]
+    batches: list[Sequence[str]] = []
+
+    def encode(_: object, texts: Sequence[str]) -> torch.Tensor:
+        batches.append(texts)
+        return torch.full((len(texts), 1), float(len(batches)))
+
+    monkeypatch.setattr(measure, "encode", encode)
+    vectors = encode_rows(Mock(), Model("", "", "Q: ", "D: "), rows)
+    existing = next(
+        i for i, texts in enumerate(batches, start=1) if f"Q: {rows[1]['query']}" in texts
+    )
+    assert vectors[rows[0]["query"]].item() == existing
+    documents = next(texts for texts in batches if f"D: {rows[0]['positive']}" in texts)
+    assert all(text.startswith("D: ") for text in documents)
 
 
 def test_encode_does_not_round_to_16_bits() -> None:
