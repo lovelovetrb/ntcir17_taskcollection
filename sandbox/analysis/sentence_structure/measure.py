@@ -1,4 +1,4 @@
-"""5 モデルで文をベクトルにし、1 問ごとに 2 文の類似度と正解の順位を記録する (ADR-0049)。
+"""5 モデルで文をベクトルにし、1 問ごとに 2 文の類似度と正解の順位を記録する (ADR-0049・ADR-0050)。
 
 記録は `output/records/<モデル>.jsonl` に書く。`answer` は正解の類似度、
 `other` は同じ組のもう 1 文の類似度、`rank` は同じパターン・同じ語順の 400 文の中での正解の順位。
@@ -13,6 +13,7 @@ import argparse
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ from torch import Tensor
 from torch.nn import functional
 
 from analysis.module_response.measure import DPR_RUN_NAME
-from analysis.sentence_structure.build import DOCUMENT_KEYS, Row
+from analysis.sentence_structure.build import DOCUMENT_KEYS, OPPOSITE_KEYS, Row
 from analysis.sentence_structure.build import OUTPUT as DATA
 from analysis.sentence_structure.patterns import FILE_NAMES
 from analysis.sentence_structure.score import ranks
@@ -31,7 +32,7 @@ from hidden_subspace.vectors import COSINE, INNER_PRODUCT
 
 RECORDS = Path(__file__).parent / "output" / "records"
 QUERY_KEYS = ("query", "reverse_query")
-TEXT_KEYS = (*QUERY_KEYS, *DOCUMENT_KEYS)
+TEXT_KEYS = (*QUERY_KEYS, *OPPOSITE_KEYS, *DOCUMENT_KEYS)
 ORDERS = {"original": DOCUMENT_KEYS[:2], "reordered": DOCUMENT_KEYS[2:]}
 BATCH_SIZE = 64
 
@@ -55,15 +56,19 @@ MODELS = {
 
 
 def measure_pattern(rows: Sequence[Row], vectors: Mapping[str, Tensor]) -> list[dict[str, Any]]:
-    """1 つのパターンの全問の記録。逆クエリの正解は、クエリの不正解の文になる。"""
-    queries = torch.stack([vectors[row[key]] for row in rows for key in QUERY_KEYS])
+    """1 つのパターンの全問の記録。逆クエリの正解は、クエリの不正解の文になる。
+
+    関係を逆に聞く質問の正解は、元の質問の不正解の文になる。
+    """
     records = []
-    for order, keys in ORDERS.items():
-        if keys[0] not in rows[0]:
+    for query_keys, (order, keys) in product((QUERY_KEYS, OPPOSITE_KEYS), ORDERS.items()):
+        if query_keys[0] not in rows[0] or keys[0] not in rows[0]:
             continue
+        queries = torch.stack([vectors[row[key]] for row in rows for key in query_keys])
         documents = torch.stack([vectors[row[key]] for row in rows for key in keys])
-        # クエリと文書を同じ並びにしたので、i 番目のクエリの正解は i 番目の文書になる
-        answers = torch.arange(len(queries)).numpy()
+        # クエリと文書を同じ並びにしたので、i 番目のクエリの正解は i 番目の文書になる。
+        # 逆に聞く質問の正解は、同じ組のもう 1 文になる
+        answers = torch.arange(len(queries)).numpy() ^ (query_keys == OPPOSITE_KEYS)
         others = answers ^ 1
         scores = {
             COSINE: functional.normalize(queries, dim=1) @ functional.normalize(documents, dim=1).T,
@@ -79,7 +84,7 @@ def measure_pattern(rows: Sequence[Row], vectors: Mapping[str, Tensor]) -> list[
                     "id": row["id"],
                     "pattern": row["pattern"],
                     "order": order,
-                    "query": QUERY_KEYS[i % 2],
+                    "query": query_keys[i % 2],
                     **{
                         name: {
                             "answer": float(similarities[i, answers[i]]),
@@ -113,11 +118,15 @@ def encode(encoder: Encoder, texts: Sequence[str]) -> Tensor:
 def encode_rows(encoder: Encoder, model: Model, rows: Sequence[Row]) -> dict[str, Tensor]:
     """文からベクトルへの対応。クエリと文書には、モデルごとの前置きを付ける。"""
     vectors: dict[str, Tensor] = {}
+    # 足した質問には今の質問と同じ文がある。後から計算した今の質問のベクトルを残す
     for keys, prefix in (
+        (OPPOSITE_KEYS, model.query_prefix),
         (QUERY_KEYS, model.query_prefix),
         (DOCUMENT_KEYS, model.document_prefix),
     ):
         texts = [row[key] for row in rows for key in keys if key in row]
+        if not texts:
+            continue
         encoded = encode(encoder, [prefix + text for text in texts])
         vectors.update(zip(texts, encoded, strict=True))
     return vectors

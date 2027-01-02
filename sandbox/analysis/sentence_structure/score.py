@@ -1,4 +1,4 @@
-"""組の正誤と順位を数え、割合とその差の信頼区間を求める (ADR-0048・ADR-0049)。"""
+"""組の正誤と順位を数え、割合とその差の信頼区間を求める (ADR-0048〜ADR-0050)。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import numpy as np
 Z = 1.959963984540054
 """標準正規分布の 97.5% 点。両側 95% の信頼区間に使う。"""
 OUTCOMES = ("2問とも正解", "1問だけ正解", "2問とも不正解")
+CHOICES = ("関係どおり", "聞き方によらない", "いつも同じ文", "その他")
 
 Interval = tuple[float, float]
 
@@ -20,6 +21,28 @@ def outcomes(margins: np.ndarray) -> np.ndarray:
     同点は不正解とする。
     """
     return 2 - (margins > 0).sum(axis=1)
+
+
+def choices(margins: np.ndarray) -> np.ndarray:
+    """4 つの質問で選んだ文から、`CHOICES` の何番目かを返す。
+
+    `margins` は [件, 4 つの質問] で、質問はクエリ・逆クエリ・クエリの逆・逆クエリの逆の順。
+    """
+    right = margins > 0
+    # クエリと逆クエリの逆は positive が正解、残りの 2 つは negative が正解
+    positive = right == np.array([True, False, False, True])
+    query, reverse, opposite, opposite_reverse = positive.T
+    same_as_opposite = (query == opposite) & (reverse == opposite_reverse)
+    return np.select(
+        [
+            (margins == 0).any(axis=1),
+            right.all(axis=1),
+            same_as_opposite & (query != reverse),
+            same_as_opposite,
+        ],
+        [3, 0, 1, 2],
+        default=3,
+    )
 
 
 def grid(original: np.ndarray, reordered: np.ndarray) -> np.ndarray:
