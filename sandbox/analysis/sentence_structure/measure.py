@@ -105,7 +105,7 @@ def encode(encoder: Encoder, texts: Sequence[str]) -> Tensor:
             max_length=MAX_TOKENS,
             return_tensors="pt",
         ).to(encoder.device)
-        hidden = encoder.model(**batch).last_hidden_state.unsqueeze(0)
+        hidden = encoder.model(**batch, output_hidden_states=False).last_hidden_state.unsqueeze(0)
         pooled.append(mean_pool(hidden, batch["attention_mask"])[:, 0].double().cpu())
     return torch.cat(pooled)
 
@@ -158,6 +158,8 @@ def main() -> None:
                 for record in measure_pattern(rows, encode_rows(encoder, model, rows)):
                     lines.write(json.dumps(record, ensure_ascii=False) + "\n")
         print(f"{model.label}: {path}")
+        # 次のモデルを読み込む間、2 つ分の重みを GPU に置かない
+        del encoder
 
 
 if __name__ == "__main__":
