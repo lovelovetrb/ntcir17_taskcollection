@@ -24,12 +24,14 @@ class Candidate:
     """`documents` は、パターン名から、語順ごとの (正解, 不正解) を引く。
 
     `kind` は文の型。名前や場所だけが違う候補は、同じ型になる。
+    `opposites` は、`query` と `reverse_query` の、関係を逆に聞く質問 (ADR-0050)。
     """
 
     kind: str
     query: str
     reverse_query: str
     documents: dict[str, tuple[Documents, ...]]
+    opposites: tuple[str, ...] = ()
 
 
 Maker = Callable[[Entry, Names, random.Random, int], list[Candidate]]
@@ -41,6 +43,7 @@ def _mirrored(
     documents: dict[str, tuple[Callable[[str, str], str], ...]],
     a: str,
     b: str,
+    opposite: Callable[[str, str], str] | None = None,
 ) -> Candidate:
     """不正解の文書と逆クエリを、2 つの語を入れ替えて作る。"""
     return Candidate(
@@ -51,6 +54,7 @@ def _mirrored(
             name: tuple((make(a, b), make(b, a)) for make in orders)
             for name, orders in documents.items()
         },
+        (opposite(a, b), opposite(b, a)) if opposite else (),
     )
 
 
@@ -87,6 +91,7 @@ def _action(a: str, b: str, verb: str, who: str, wh: str, tail: str) -> Candidat
         },
         a,
         b,
+        lambda _, b: f"{b}は{wh}を{verb}したか",
     )
 
 
@@ -120,6 +125,7 @@ def _teach(a: str, b: str, topic: str) -> Candidate:
         },
         a,
         b,
+        lambda _, b: f"{b}は誰に{topic}を教えたか",
     )
 
 
@@ -176,6 +182,7 @@ def _compare(a: str, b: str, kind: str, adjective: str, measure: str) -> Candida
         },
         a,
         b,
+        lambda _, b: f"{measure}で{b}を下回るのはどの{kind}か",
     )
 
 
@@ -247,7 +254,8 @@ def layout_common(entry: Entry, names: Names, rng: random.Random, count: int) ->
 
 def condition_common(entry: Entry, names: Names, rng: random.Random, count: int) -> list[Candidate]:
     # condition は (条件, 逆の条件, 条件の聞き方, 逆の条件の聞き方, 場面) の並び。
-    # 場面は (物, つなぎの形, 言い切りの形, 逆の言い切りの形, 逆のつなぎの形)
+    # 場面は (物, つなぎの形, 言い切りの形, 逆の言い切りの形, 逆のつなぎの形)。
+    # 逆の言い切りの形で聞くと助詞が合わない場面は、その 2 つの条件の聞き方を最後に足す
     return [
         Candidate(
             _pair_kind(a, b),
@@ -265,9 +273,10 @@ def condition_common(entry: Entry, names: Names, rng: random.Random, count: int)
                     ),
                 )
             },
+            tuple(f"{asked}{opposite}のはどの{thing}か" for asked in reworded or (when, otherwise)),
         )
         for a, b, when, otherwise, frames in entry["condition"]
-        for thing, joined, verb, opposite, opposite_joined in frames
+        for thing, joined, verb, opposite, opposite_joined, *reworded in frames
     ]
 
 
@@ -288,6 +297,7 @@ def _cause(frame: list[str], name: str, rng: random.Random) -> Candidate:
         },
         cause,
         effect,
+        lambda _, effect: f"{effect}結果、何が起きたか",
     )
 
 
@@ -340,6 +350,7 @@ def _order(place: str, a: str, b: str) -> Candidate:
         },
         a,
         b,
+        lambda _, b: f"{place}で{b}の後に何を行うか",
     )
 
 
@@ -359,6 +370,13 @@ def order_common(entry: Entry, names: Names, rng: random.Random, count: int) -> 
     ]
 
 
+def negate(verb: str) -> str:
+    """「使える」を「使えない」、「決まる」を「決まらない」にする。"""
+    stem = verb.removesuffix("る")
+    is_ichidan = stem[-1] in "いきぎしじちにびみりえけげせぜてでねべめれ"
+    return f"{stem}{'' if is_ichidan else 'ら'}ない"
+
+
 def negation_common(entry: Entry, names: Names, rng: random.Random, count: int) -> list[Candidate]:
     e = entry["negation"]
     use, not_use = e["verb"]
@@ -375,6 +393,7 @@ def negation_common(entry: Entry, names: Names, rng: random.Random, count: int) 
             },
             a,
             b,
+            lambda _, b: f"{b}なしでは{negate(possible)}のはどの{thing}か",
         )
 
     return [make(*rng.sample(pair, 2), *frame) for pair, frames in e["pairs"] for frame in frames]
@@ -395,6 +414,7 @@ def exclusion_common(entry: Entry, names: Names, rng: random.Random, count: int)
             },
             f"{group}以外",
             group,
+            lambda a, _: f"{a}が{stem}ないのはどの{thing}か",
         )
 
     return [make(group, *frame) for group, frame in _with_subjects(e["frames"], e["groups"])]

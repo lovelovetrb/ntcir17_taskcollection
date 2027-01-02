@@ -4,6 +4,8 @@
 パターンは、ドメインの中で半分ずつにする。語の一致だけで選べてしまう組と、クエリが重なる組は使わない。
 同じ型の文は、1 つのパターンに 2 回までにする。
 文構造のパターンは、同じ組を 2 つの語順で書き、逆の語順を reordered_* に入れる。
+関係を逆に聞ける 12 パターンは、その質問を opposite_* に入れる (ADR-0050)。
+opposite_* の正解は、元の質問の不正解の文になる。別の組のクエリと同じ質問になることがある。
 
     PYTHONPATH=sandbox uv run python -m analysis.sentence_structure.build
 """
@@ -43,6 +45,7 @@ KANA = (
 )
 Row = dict[str, Any]
 DOCUMENT_KEYS = ("positive", "negative", "reordered_positive", "reordered_negative")
+OPPOSITE_KEYS = ("opposite_query", "opposite_reverse_query")
 
 
 def fictional_names(rng: random.Random, tagger: Any) -> Iterator[str]:
@@ -70,13 +73,16 @@ def _flipped(candidate: Candidate) -> Candidate:
             name: tuple((negative, positive) for positive, negative in orders)
             for name, orders in candidate.documents.items()
         },
+        candidate.opposites[::-1],
     )
 
 
 def is_valid(candidate: Candidate, tokenize: Tokenize) -> bool:
     return all(
         same_words(*documents, tokenize)
-        and all(is_tied(query, *documents) for query in _queries(candidate))
+        and all(
+            is_tied(query, *documents) for query in (*_queries(candidate), *candidate.opposites)
+        )
         for pattern, orders in candidate.documents.items()
         if pattern not in DIFFERENT_WORDS
         for documents in orders
@@ -151,6 +157,8 @@ def build(lexicon: dict[str, Any], per_domain: int, seed: int) -> dict[str, list
                             "noun_type": noun_type,
                             "query": candidate.query,
                             "reverse_query": candidate.reverse_query,
+                            # 逆に聞けないパターンには、opposite_* を入れない
+                            **dict(zip(OPPOSITE_KEYS, candidate.opposites, strict=False)),
                             # 語順が 1 つのパターンには、reordered_* を入れない
                             **dict(zip(DOCUMENT_KEYS, texts, strict=False)),
                         }
