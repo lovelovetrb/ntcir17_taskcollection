@@ -1,4 +1,4 @@
-"""記録を集計し、表と間違え方の図を書く (ADR-0049・ADR-0050)。
+"""記録を集計し、表と間違え方の図を書く (ADR-0049〜ADR-0051)。
 
 `output/scores.md` に表、`output/figures/<類似度>-<番号>.png` に間違え方の図を書く。
 関係を逆に聞く質問を足した結果は `output/opposite_questions.md` に書く。
@@ -26,11 +26,13 @@ from analysis.sentence_structure.build import OPPOSITE_KEYS
 from analysis.sentence_structure.measure import MODELS, ORDERS, QUERY_KEYS, RECORDS
 from analysis.sentence_structure.score import (
     CHOICES,
+    HITS,
     OUTCOMES,
     Interval,
     choices,
     difference_interval,
     grid,
+    hit_shares,
     mean_reciprocal_rank,
     outcomes,
     wilson_interval,
@@ -163,6 +165,19 @@ def reciprocal_ranks(
     }
 
 
+def hit_rates(
+    records: Sequence[Record], similarity: Similarity
+) -> dict[str, dict[str, np.ndarray]]:
+    """パターン・語順ごとの、`HITS` の 3 つの割合 (%)。"""
+    margins = _collect(records, similarity, "margin")
+    return {
+        pattern: {
+            order: hit_shares(ranks, margins[pattern][order]) for order, ranks in orders.items()
+        }
+        for pattern, orders in _collect(records, similarity, "rank").items()
+    }
+
+
 def _cell(value: float, interval: Interval, sign: str = "") -> str:
     lower, upper = (100 * bound for bound in interval)
     # -0.0 を +0.0 にそろえる
@@ -197,7 +212,9 @@ def score_table(
 
 
 def rank_table(
-    values: Mapping[str, Mapping[str, Mapping[str, float]]], patterns: Sequence[str]
+    values: Mapping[str, Mapping[str, Mapping[str, float]]],
+    patterns: Sequence[str],
+    digits: int = 3,
 ) -> list[str]:
     orders = [order for order in ORDERS if order in values["raw"][patterns[0]]]
     header = [
@@ -206,7 +223,7 @@ def rank_table(
     ]
     return _table(
         header,
-        [[p, *(f"{values[m][p][o]:.3f}" for o in orders for m in MODELS)] for p in patterns],
+        [[p, *(f"{values[m][p][o]:.{digits}f}" for o in orders for m in MODELS)] for p in patterns],
     )
 
 
@@ -357,6 +374,15 @@ def main() -> None:
             lines.append(f"![{label}の間違え方](figures/{name})")
         lines += ["", "### MRR", ""]
         lines += rank_table(mrr, STRUCTURE)
+        rates = {name: hit_rates(items, similarity) for name, items in records.items()}
+        lines += ["", "### Hit@1 と Hit@2 (ADR-0051)", "", "クエリと逆クエリの 400 問に占める %。"]
+        for i, title in enumerate(HITS):
+            values = {
+                name: {p: {o: float(v[i]) for o, v in orders.items()} for p, orders in h.items()}
+                for name, h in rates.items()
+            }
+            lines += ["", f"{title}:", ""]
+            lines += rank_table(values, STRUCTURE, digits=1)
         lines += ["", "### 参考の 6 パターン", ""]
         lines += reference_table(shares, REFERENCE)
         lines += ["", "MRR:", ""]

@@ -1,4 +1,4 @@
-"""組の正誤と順位を数え、割合とその差の信頼区間を求める (ADR-0048〜ADR-0050)。"""
+"""組の正誤と順位を数え、割合とその差の信頼区間を求める (ADR-0048〜ADR-0051)。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ Z = 1.959963984540054
 """標準正規分布の 97.5% 点。両側 95% の信頼区間に使う。"""
 OUTCOMES = ("2問とも正解", "1問だけ正解", "2問とも不正解")
 CHOICES = ("関係どおり", "聞き方によらない", "いつも同じ文", "その他")
+HITS = ("Hit@1", "Hit@2", "同じ組の文に負けて 2 位")
 
 Interval = tuple[float, float]
 
@@ -61,6 +62,14 @@ def ranks(similarities: np.ndarray, answers: np.ndarray) -> np.ndarray:
 
 def mean_reciprocal_rank(answer_ranks: np.ndarray) -> float:
     return float((1 / answer_ranks).mean())
+
+
+def hit_shares(answer_ranks: np.ndarray, margins: np.ndarray) -> np.ndarray:
+    """`HITS` の 3 つの割合 (%)。`margins` は、正解と同じ組のもう 1 文の類似度の差。"""
+    lost_to_the_pair = (answer_ranks == 2) & (margins < 0)
+    return 100 * np.array(
+        [(answer_ranks == 1).mean(), (answer_ranks <= 2).mean(), lost_to_the_pair.mean()]
+    )
 
 
 def wilson_interval(successes: int, total: int) -> Interval:
