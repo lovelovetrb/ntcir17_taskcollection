@@ -38,7 +38,7 @@ plt.rcParams["font.family"] = "Noto Sans CJK JP"
 OUTPUT = RECORDS.parent
 SIMILARITY_LABELS: dict[Similarity, str] = {COSINE: "コサイン類似度", INNER_PRODUCT: "内積"}
 ORDER_LABELS = {"original": "元の語順", "reordered": "逆の語順"}
-COMPARISONS = (("dpr", "raw"), ("e5", "dpr"))
+COMPARISONS = (("dpr", "raw"), ("e5", "dpr"), ("ruri", "modernbert"))
 PATTERNS_PER_FIGURE = 4
 BLUES = LinearSegmentedColormap.from_list(
     "blues", ["#f4f8fd", "#cde2fb", "#86b6ef", "#3987e5", "#1c5cab"]
@@ -192,7 +192,10 @@ def plot_grids(
 ) -> None:
     """行にパターン、列にモデルを並べる。太枠は 4 回すべて正解した組。"""
     figure, axes = plt.subplots(
-        len(patterns), len(MODELS), figsize=(10, 3.3 * len(patterns)), squeeze=False
+        len(patterns),
+        len(MODELS),
+        figsize=(3.3 * len(MODELS), 3.3 * len(patterns)),
+        squeeze=False,
     )
     labels = [outcome.replace("とも", "とも\n").replace("だけ", "だけ\n") for outcome in OUTCOMES]
     ticks = range(len(OUTCOMES))

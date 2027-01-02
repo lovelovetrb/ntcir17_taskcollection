@@ -77,10 +77,15 @@ def test_reciprocal_ranks_average_both_queries() -> None:
 def test_score_table_shows_intervals_and_differences() -> None:
     full = {"能動": np.ones(200, dtype=bool)}
     nothing = {"能動": np.zeros(200, dtype=bool)}
-    row = score_table({"raw": nothing, "dpr": full, "e5": full}, ["能動"])[-1]
-    cells = [cell.strip() for cell in row.strip("|").split("|")]
-    assert cells[0] == "能動"
-    assert cells[1] == "0.0 [0.0, 1.9]"
-    assert cells[2] == cells[3] == "100.0 [98.1, 100.0]"
-    assert cells[4].startswith("+100.0 [")
-    assert cells[5] == "+0.0 [-1.9, +1.9]"
+    right = {"raw": nothing, "dpr": full, "e5": full, "modernbert": full, "ruri": nothing}
+    header, _, row = score_table(right, ["能動"])
+    names, values = (
+        [cell.strip() for cell in line.strip("|").split("|")] for line in (header, row)
+    )
+    cells = dict(zip(names, values, strict=True))
+    assert cells["パターン"] == "能動"
+    assert cells["XLM-R"] == cells["Ruri"] == "0.0 [0.0, 1.9]"
+    assert cells["DPR"] == cells["e5"] == cells["ModernBERT"] == "100.0 [98.1, 100.0]"
+    assert cells["DPR − XLM-R"].startswith("+100.0 [")  # noqa: RUF001
+    assert cells["e5 − DPR"] == "+0.0 [-1.9, +1.9]"  # noqa: RUF001
+    assert cells["Ruri − ModernBERT"].startswith("-100.0 [")  # noqa: RUF001

@@ -1,4 +1,4 @@
-"""3 モデルで文をベクトルにし、1 問ごとに 2 文の類似度と正解の順位を記録する (ADR-0049)。
+"""5 モデルで文をベクトルにし、1 問ごとに 2 文の類似度と正解の順位を記録する (ADR-0049)。
 
 記録は `output/records/<モデル>.jsonl` に書く。`answer` は正解の類似度、
 `other` は同じ組のもう 1 文の類似度、`rank` は同じパターン・同じ語順の 400 文の中での正解の順位。
@@ -49,6 +49,8 @@ MODELS = {
     "raw": Model("XLM-R", RAW_ID),
     "dpr": Model("DPR", f"dpr/{RAW_ID}/{DPR_RUN_NAME}"),
     "e5": Model("e5", "intfloat/multilingual-e5-large", "query: ", "passage: "),
+    "modernbert": Model("ModernBERT", "sbintuitions/modernbert-ja-310m"),
+    "ruri": Model("Ruri", "cl-nagoya/ruri-v3-310m", "検索クエリ: ", "検索文書: "),
 }
 
 
