@@ -62,3 +62,4 @@
 | [0047](0047-search-with-broken-documents.md) | 品詞・統語を壊した文書で、FT 前後の内部の反応と DPR の検索性能を測る | Accepted |
 | [0048](0048-sentence-structure-dataset.md) | 文構造だけが違う 2 文を選ばせるデータセットを作り、検索用の FT で文構造を区別できるようになったかを測る | Accepted |
 | [0049](0049-sentence-structure-scoring.md) | 文構造のデータセットを 5 モデルで採点し、間違え方を語順の組み合わせで見る | Accepted |
+| [0050](0050-opposite-questions.md) | 関係を逆に聞く質問を足し、質問の関係まで読んで文を選んでいるかを測る | Accepted |
