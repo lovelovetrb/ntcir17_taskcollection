@@ -370,6 +370,13 @@ def order_common(entry: Entry, names: Names, rng: random.Random, count: int) -> 
     ]
 
 
+def negate(verb: str) -> str:
+    """「使える」を「使えない」、「決まる」を「決まらない」にする。"""
+    stem = verb.removesuffix("る")
+    is_ichidan = stem[-1] in "いきぎしじちにびみりえけげせぜてでねべめれ"
+    return f"{stem}{'' if is_ichidan else 'ら'}ない"
+
+
 def negation_common(entry: Entry, names: Names, rng: random.Random, count: int) -> list[Candidate]:
     e = entry["negation"]
     use, not_use = e["verb"]
@@ -386,7 +393,7 @@ def negation_common(entry: Entry, names: Names, rng: random.Random, count: int) 
             },
             a,
             b,
-            lambda _, b: f"{b}なしでは{possible.removesuffix('る')}ないのはどの{thing}か",
+            lambda _, b: f"{b}なしでは{negate(possible)}のはどの{thing}か",
         )
 
     return [make(*rng.sample(pair, 2), *frame) for pair, frames in e["pairs"] for frame in frames]

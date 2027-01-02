@@ -17,7 +17,13 @@ from analysis.sentence_structure.build import (
     select,
 )
 from analysis.sentence_structure.check import is_tied, same_words
-from analysis.sentence_structure.patterns import DIFFERENT_WORDS, FILE_NAMES, ONE_ORDER, Candidate
+from analysis.sentence_structure.patterns import (
+    DIFFERENT_WORDS,
+    FILE_NAMES,
+    ONE_ORDER,
+    Candidate,
+    negate,
+)
 
 NO_OPPOSITE = ONE_ORDER | {"起点と着点", "属性の対応", "照応", "主題と言及"}
 """関係を逆に聞く質問を足さないパターン (ADR-0050)。"""
@@ -53,6 +59,14 @@ def test_verbatim_query_is_not_tied() -> None:
     documents = ("甲社が乙社を買収した。", "乙社が甲社を買収した。")
     assert not is_tied("乙社を買収した会社", *documents)
     assert is_tied("乙社はどこに買収されたか", *documents)
+
+
+@pytest.mark.parametrize(
+    ("verb", "negated"),
+    [("使える", "使えない"), ("参加できる", "参加できない"), ("決まる", "決まらない")],
+)
+def test_negate_follows_the_conjugation(verb: str, negated: str) -> None:
+    assert negate(verb) == negated
 
 
 @pytest.mark.parametrize("pattern", FILE_NAMES)
