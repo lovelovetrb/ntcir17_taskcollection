@@ -61,4 +61,4 @@
 | [0046](0046-sentence-start-with-periods.md) | 接続詞の文の頭の判定に、「.」と「．」の直後も加える | Accepted |
 | [0047](0047-search-with-broken-documents.md) | 品詞・統語を壊した文書で、FT 前後の内部の反応と DPR の検索性能を測る | Accepted |
 | [0048](0048-sentence-structure-dataset.md) | 文構造だけが違う 2 文を選ばせるデータセットを作り、検索用の FT で文構造を区別できるようになったかを測る | Accepted |
-| [0049](0049-sentence-structure-scoring.md) | 文構造のデータセットを 3 モデルで採点し、間違え方を語順の組み合わせで見る | Accepted |
+| [0049](0049-sentence-structure-scoring.md) | 文構造のデータセットを 5 モデルで採点し、間違え方を語順の組み合わせで見る | Accepted |
